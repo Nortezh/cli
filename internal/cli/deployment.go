@@ -358,8 +358,8 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 }
 
 func addLogsFlags(cmd *cobra.Command, logs *bool, retention *string) {
-	cmd.Flags().BoolVar(logs, "logs", false, "keep log history readable with 'ntzh deployment logs' (--logs=false turns it off)")
-	cmd.Flags().StringVar(retention, "log-retention", "", "log history retention: 7d (default), 30d or 90d; implies --logs")
+	cmd.Flags().BoolVar(logs, "logs", false, "store log lines for 'ntzh deployment logs'; --logs=false turns it off")
+	cmd.Flags().StringVar(retention, "log-retention", "", "how long to keep log lines, 7d (default), 30d or 90d; turns on --logs")
 }
 
 // logsSetting builds the logs field from --logs / --log-retention, or nil when

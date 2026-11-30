@@ -106,7 +106,11 @@ ntzh deployment create nightly --project=<p> --location=<l> --image=img:v1 --typ
 
 ### Logs
 
-`deployment logs <name>` searches stored log history, newest first (default: last hour; `--since`, or `--start`/`--end` RFC3339; max 31-day window, 90 days back). `--query` matches every word; `--level` takes fatal,error,warn,info,debug,trace,none. If it prints a `--cursor=...` hint, rerun with the same filters plus that cursor for older lines. Only lines written while history was on are stored: enable with `deploy --logs [--log-retention 7d|30d|90d]` (`--logs` alone resets retention to 7d). The error `DEPLOYMENT_LOGS_NOT_SUPPORTED` means the location lacks the logs-v2 feature.
+`deployment logs <name>` searches stored log lines, newest first. The default window is the last hour. Set it with `--since`, or with `--start` and `--end` in RFC3339. The window can be at most 31 days wide and can't reach back more than 90 days.
+
+`--query` keeps lines that contain every word. `--level` takes fatal, error, warn, info, debug, trace or none. If the output prints a `--cursor=...` hint, run the command again with the same filters plus that cursor to get older lines.
+
+The backend stores lines only while log history is on. Turn it on with `deploy --logs`, and add `--log-retention 7d|30d|90d` to choose how long it keeps them. `--logs` alone resets retention to 7d. The error `DEPLOYMENT_LOGS_NOT_SUPPORTED` means the location lacks the logs-v2 feature.
 
 ## Domains
 
