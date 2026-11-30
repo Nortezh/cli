@@ -201,7 +201,7 @@ Turn it on with `deploy --logs` (or `create --logs`), optionally with
 `--log-retention 30d`; `--logs=false` turns it off. The setting is replaced as
 a whole, so `--logs` alone resets retention to `7d`. `deployment get` shows it
 as `LOGS on (7d)` / `off`. When more lines remain, the output prints the
-`--cursor` for the next older page — keep the other filters the same.
+`--cursor` for the next older page. Pass it with the same filters.
 
 ### Domains
 
