@@ -13,8 +13,7 @@ func formatCLIError(err error) string {
 	if errors.Is(err, api.ErrUnauthenticated) {
 		return "error: not logged in\nhelp: run 'ntzh login'"
 	}
-	var apiErr *api.Error
-	if errors.As(err, &apiErr) {
+	if apiErr, ok := errors.AsType[*api.Error](err); ok {
 		return fmt.Sprintf("error: %s: %s", apiErr.Code, apiErr.Message)
 	}
 	return fmt.Sprintf("error: %s", err.Error())

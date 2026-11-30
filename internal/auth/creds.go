@@ -12,7 +12,7 @@ type Creds interface {
 
 type BearerCreds struct {
 	Token     string    `json:"token"`
-	ExpiresAt time.Time `json:"expires_at,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 func (c *BearerCreds) Apply(r *http.Request) {

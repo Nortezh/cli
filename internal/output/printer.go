@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/nortezh/cli/internal/api"
@@ -91,14 +92,14 @@ func (p *tablePrinter) PrintList(items any) error {
 }
 
 func joinTab(parts []string) string {
-	out := ""
+	var out strings.Builder
 	for i, p := range parts {
 		if i > 0 {
-			out += "\t"
+			out.WriteString("\t")
 		}
-		out += p
+		out.WriteString(p)
 	}
-	return out
+	return out.String()
 }
 
 func tableRows(items any) ([]string, [][]string, error) {
