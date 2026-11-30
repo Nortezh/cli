@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
+	"time"
 )
 
 func captureClient(t *testing.T, method, respJSON string) (*Client, *string) {
@@ -310,5 +312,139 @@ func TestListRevisions(t *testing.T) {
 	_ = json.Unmarshal([]byte(*seen), &sent)
 	if sent["project"] != "proj" || sent["location"] != "bkk-1" || sent["name"] != "web" {
 		t.Fatalf("body: %v", sent)
+	}
+}
+
+func TestLogs(t *testing.T) {
+	c, seen := captureClient(t, "deployment.logs",
+		`{"ok":true,"result":{"items":[{"timestamp":"2026-11-29T01:02:03.456Z","replica":"x7k2","level":"ERROR","message":"boom"}],"start":"2026-11-29T00:00:00Z","end":"2026-11-29T02:00:00Z","hasMore":true,"nextCursor":"next"}}`)
+
+	start := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+	res, err := c.Logs(context.Background(), LogsParams{
+		Project:  "p",
+		Location: "bkk-1",
+		Name:     "web",
+		Query:    "timeout",
+		Limit:    50,
+		Levels:   []string{"error"},
+		Cursor:   "abc",
+		Start:    &start,
+	})
+	if err != nil {
+		t.Fatalf("Logs: %v", err)
+	}
+	var sent map[string]any
+	_ = json.Unmarshal([]byte(*seen), &sent)
+	if sent["project"] != "p" || sent["location"] != "bkk-1" || sent["name"] != "web" {
+		t.Fatalf("body: %v", sent)
+	}
+	if sent["query"] != "timeout" || sent["limit"].(float64) != 50 || sent["cursor"] != "abc" {
+		t.Fatalf("filters: %v", sent)
+	}
+	lv, _ := sent["levels"].([]any)
+	if len(lv) != 1 || lv[0] != "error" {
+		t.Fatalf("levels: %v", sent)
+	}
+	if sent["start"] != "2026-11-29T00:00:00Z" {
+		t.Fatalf("start: %v", sent)
+	}
+	if _, ok := sent["end"]; ok {
+		t.Fatalf("end should be omitted, got %v", sent)
+	}
+
+	if len(res.Items) != 1 {
+		t.Fatalf("items: %+v", res)
+	}
+	it := res.Items[0]
+	wantTS := time.Date(2026, 11, 29, 1, 2, 3, 456_000_000, time.UTC)
+	if !it.Timestamp.Equal(wantTS) || it.Replica != "x7k2" || it.Level != "ERROR" || it.Message != "boom" {
+		t.Fatalf("item: %+v", it)
+	}
+	if !res.Start.Equal(start) || !res.End.Equal(time.Date(2026, 11, 29, 2, 0, 0, 0, time.UTC)) {
+		t.Fatalf("window: %v - %v", res.Start, res.End)
+	}
+	if !res.HasMore || res.NextCursor != "next" {
+		t.Fatalf("paging: %+v", res)
+	}
+}
+
+// TestLogsOmitsZeroFilters verifies unset filters are left out of the body so
+// the backend applies its defaults.
+func TestLogsOmitsZeroFilters(t *testing.T) {
+	c, seen := captureClient(t, "deployment.logs",
+		`{"ok":true,"result":{"items":[],"hasMore":false}}`)
+
+	if _, err := c.Logs(context.Background(), LogsParams{Project: "p", Location: "bkk-1", Name: "web"}); err != nil {
+		t.Fatalf("Logs: %v", err)
+	}
+	var sent map[string]any
+	_ = json.Unmarshal([]byte(*seen), &sent)
+	if sent["project"] != "p" || sent["location"] != "bkk-1" || sent["name"] != "web" {
+		t.Fatalf("body: %v", sent)
+	}
+	for _, k := range []string{"start", "end", "query", "limit", "cursor", "levels"} {
+		if _, ok := sent[k]; ok {
+			t.Fatalf("%s should be omitted, got %v", k, sent)
+		}
+	}
+}
+
+func TestDeployLogs(t *testing.T) {
+	c, seen := captureClient(t, "deployment.deploy", `{"ok":true,"result":null}`)
+
+	if err := c.Deploy(context.Background(), "proj", "bkk-1", "web", "img:1", DeployOptions{
+		Logs: &DeploymentLogs{Enabled: true, Retention: "30d"},
+	}); err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+	var sent map[string]any
+	_ = json.Unmarshal([]byte(*seen), &sent)
+	want := map[string]any{"enabled": true, "retention": "30d"}
+	if !reflect.DeepEqual(sent["logs"], want) {
+		t.Fatalf("logs = %#v, want %#v", sent["logs"], want)
+	}
+}
+
+// TestDeployPreservesLogs verifies that a nil Logs marshals to JSON null so
+// the backend keeps the current log setting.
+func TestDeployPreservesLogs(t *testing.T) {
+	c, seen := captureClient(t, "deployment.deploy", `{"ok":true,"result":null}`)
+
+	if err := c.Deploy(context.Background(), "proj", "bkk-1", "web", "img:1", DeployOptions{}); err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+	var sent map[string]any
+	_ = json.Unmarshal([]byte(*seen), &sent)
+	if v, ok := sent["logs"]; !ok || v != nil {
+		t.Fatalf("logs should be null when unset, got %#v", sent["logs"])
+	}
+}
+
+func TestCreateDeploymentLogs(t *testing.T) {
+	cases := []struct {
+		name string
+		logs *DeploymentLogs
+		want any
+	}{
+		{"set", &DeploymentLogs{Enabled: true, Retention: "90d"}, map[string]any{"enabled": true, "retention": "90d"}},
+		{"unset", nil, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, seen := captureClient(t, "deployment.create", `{"ok":true,"result":{"id":"d-1"}}`)
+
+			if _, err := c.CreateDeployment(context.Background(), "acme", "bkk-1", "api", "img:1", CreateDeploymentOptions{
+				Type: "WebService",
+				Logs: tc.logs,
+			}); err != nil {
+				t.Fatalf("CreateDeployment: %v", err)
+			}
+			var sent map[string]any
+			_ = json.Unmarshal([]byte(*seen), &sent)
+			v, ok := sent["logs"]
+			if !ok || !reflect.DeepEqual(v, tc.want) {
+				t.Fatalf("logs = %#v (present=%v), want %#v", v, ok, tc.want)
+			}
+		})
 	}
 }

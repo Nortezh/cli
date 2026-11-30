@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nortezh/cli/internal/auth"
 )
@@ -269,5 +270,215 @@ func TestDeploymentRevisions(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "img:2") || !strings.Contains(out.String(), "img:1") {
 		t.Fatalf("got %q", out.String())
+	}
+}
+
+const logsResult = `{"ok":true,"result":{"items":[
+	{"timestamp":"2026-11-29T01:02:03.456Z","replica":"x7k2","level":"ERROR","message":"upstream timeout"}
+],"start":"2026-11-29T00:00:00Z","end":"2026-11-29T02:00:00Z","hasMore":true,"nextCursor":"next-abc"}}`
+
+// runDeploymentLogs runs 'deployment logs web' with the given extra args
+// against a fake backend and returns stdout plus the deployment.logs body
+// (nil when the command never reached deployment.logs).
+func runDeploymentLogs(t *testing.T, extra ...string) (string, map[string]any, error) {
+	t.Helper()
+	_ = setupAuthed(t)
+	t.Setenv("NTZH_LOCATION", "bkk-1")
+	var seen map[string]any
+	srv := newFakeBackend(t, map[string]func([]byte) string{
+		"project.list": func([]byte) string {
+			return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
+		},
+		"deployment.logs": func(body []byte) string {
+			_ = json.Unmarshal(body, &seen)
+			return logsResult
+		},
+		"deployment.logRevision": func([]byte) string {
+			return `{"ok":false,"error":{"code":"X","message":"logs must not hit logRevision"}}`
+		},
+	})
+
+	cmd := NewRootCmd("test", "none", "unknown")
+	cmd.SetArgs(append([]string{"deployment", "logs", "web",
+		"--server", srv.URL, "--project", "alpha"}, extra...))
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&bytes.Buffer{})
+	err := cmd.Execute()
+	return out.String(), seen, err
+}
+
+func TestDeploymentLogs(t *testing.T) {
+	out, seen, err := runDeploymentLogs(t, "--level", "error,warn", "-q", "timeout")
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if seen == nil {
+		t.Fatal("deployment.logs was not called")
+	}
+	if seen["project"] != "p-slug" || seen["location"] != "bkk-1" || seen["name"] != "web" || seen["query"] != "timeout" {
+		t.Fatalf("body: %v", seen)
+	}
+	if !reflect.DeepEqual(seen["levels"], []any{"error", "warn"}) {
+		t.Fatalf("levels: %#v", seen["levels"])
+	}
+	for _, k := range []string{"start", "end", "limit", "cursor"} {
+		if _, ok := seen[k]; ok {
+			t.Fatalf("%s should be omitted, got %v", k, seen)
+		}
+	}
+	if !strings.Contains(out, "logs[1]{time,replica,level,message}:") || !strings.Contains(out, "upstream timeout") {
+		t.Fatalf("missing log row: %s", out)
+	}
+	if !strings.Contains(out, "--cursor=next-abc") {
+		t.Fatalf("missing cursor hint: %s", out)
+	}
+}
+
+func TestDeploymentLogs_NoMoreNoHint(t *testing.T) {
+	_ = setupAuthed(t)
+	t.Setenv("NTZH_LOCATION", "bkk-1")
+	srv := newFakeBackend(t, map[string]func([]byte) string{
+		"project.list": func([]byte) string {
+			return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
+		},
+		"deployment.logs": func([]byte) string {
+			return `{"ok":true,"result":{"items":[{"timestamp":"2026-11-29T01:02:03Z","replica":"x","level":"INFO","message":"ok"}],"hasMore":false}}`
+		},
+	})
+
+	cmd := NewRootCmd("test", "none", "unknown")
+	cmd.SetArgs([]string{"deployment", "logs", "web", "--server", srv.URL, "--project", "alpha"})
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if strings.Contains(out.String(), "--cursor") || strings.Contains(out.String(), "help[") {
+		t.Fatalf("unexpected hint: %s", out.String())
+	}
+}
+
+func TestDeploymentLogs_JSON(t *testing.T) {
+	out, _, err := runDeploymentLogs(t, "--output", "json")
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not json: %s", out)
+	}
+	if got["nextCursor"] != "next-abc" || got["hasMore"] != true {
+		t.Fatalf("paging: %v", got)
+	}
+	items, _ := got["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("items: %v", got)
+	}
+	it, _ := items[0].(map[string]any)
+	if it["message"] != "upstream timeout" || it["replica"] != "x7k2" || it["level"] != "ERROR" {
+		t.Fatalf("item: %v", it)
+	}
+	if _, ok := got["start"]; !ok {
+		t.Fatalf("missing start: %v", got)
+	}
+}
+
+func TestDeploymentLogs_Since(t *testing.T) {
+	before := time.Now().Add(-30 * time.Minute)
+	_, seen, err := runDeploymentLogs(t, "--since", "30m")
+	after := time.Now().Add(-30 * time.Minute)
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	s, _ := seen["start"].(string)
+	start, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		t.Fatalf("start %q: %v", s, err)
+	}
+	if start.Before(before.Add(-2*time.Second)) || start.After(after.Add(2*time.Second)) {
+		t.Fatalf("start %v not within [%v, %v]", start, before, after)
+	}
+	if _, ok := seen["end"]; ok {
+		t.Fatalf("end should be omitted, got %v", seen)
+	}
+}
+
+func TestDeploymentLogs_StartEnd(t *testing.T) {
+	_, seen, err := runDeploymentLogs(t,
+		"--start", "2026-11-29T00:00:00Z", "--end", "2026-11-29T06:00:00Z", "--limit", "50", "--cursor", "c1")
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if seen["start"] != "2026-11-29T00:00:00Z" || seen["end"] != "2026-11-29T06:00:00Z" {
+		t.Fatalf("window: %v", seen)
+	}
+	if seen["limit"] != float64(50) || seen["cursor"] != "c1" {
+		t.Fatalf("paging: %v", seen)
+	}
+}
+
+func TestDeploymentLogs_FlagErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"since_with_start", []string{"--since", "30m", "--start", "2026-11-29T00:00:00Z"}, "--since"},
+		{"bad_start", []string{"--start", "yesterday"}, "--start"},
+		{"bad_end", []string{"--end", "2026-11-29"}, "--end"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, seen, err := runDeploymentLogs(t, tc.args...)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected error mentioning %q, got %v", tc.want, err)
+			}
+			if seen != nil {
+				t.Fatalf("deployment.logs should not be called, got %v", seen)
+			}
+		})
+	}
+}
+
+func TestDeploymentDeploy_Logs(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		want any // expected JSON value of logs in the request body
+	}{
+		{"enable", []string{"--logs"}, map[string]any{"enabled": true}},
+		{"retention", []string{"--log-retention", "30d"}, map[string]any{"enabled": true, "retention": "30d"}},
+		{"disable", []string{"--logs=false"}, map[string]any{"enabled": false}},
+		{"omit", nil, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_ = setupAuthed(t)
+			t.Setenv("NTZH_LOCATION", "bkk-1")
+			var seen map[string]any
+			srv := newFakeBackend(t, map[string]func([]byte) string{
+				"project.list": func([]byte) string {
+					return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
+				},
+				"deployment.deploy": func(body []byte) string {
+					_ = json.Unmarshal(body, &seen)
+					return `{"ok":true,"result":null}`
+				},
+			})
+
+			cmd := NewRootCmd("test", "none", "unknown")
+			args := append([]string{"deployment", "deploy", "web",
+				"--server", srv.URL, "--project", "alpha", "--image", "img:2"}, tc.args...)
+			cmd.SetArgs(args)
+			cmd.SetOut(&bytes.Buffer{})
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("execute: %v", err)
+			}
+			got, ok := seen["logs"]
+			if !ok || !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("logs = %#v (present=%v), want %#v", got, ok, tc.want)
+			}
+		})
 	}
 }

@@ -56,6 +56,7 @@ func deploymentDetailRows(d api.DeploymentDetail) [][]string {
 		{"URL", d.URL},
 		{"LAST_DEPLOYED", last},
 		{"DEPLOYED_BY", d.DeployedByEmail},
+		{"LOGS", logsLabel(d.Logs)},
 	}
 	if len(d.EnvGroups) > 0 {
 		rows = append(rows, []string{"ENV_GROUPS", strings.Join(d.EnvGroups, ", ")})
@@ -84,6 +85,19 @@ func revisionRow(r api.RevisionItem) []string {
 		revisionStatusLabel(r.Status),
 		r.DeployedByEmail,
 		r.DeployedAt.Format("2006-01-02 15:04"),
+	}
+}
+
+func logHeaders() []string {
+	return []string{"TIME", "REPLICA", "LEVEL", "MESSAGE"}
+}
+
+func logRow(l api.LogItem) []string {
+	return []string{
+		l.Timestamp.Format("2006-01-02 15:04:05.000"),
+		l.Replica,
+		l.Level,
+		strings.TrimRight(l.Message, "\n"),
 	}
 }
 
@@ -207,6 +221,16 @@ func pullSecretDetailRows(s api.PullSecretDetail) [][]string {
 		{"USERNAME", s.Username},
 		{"CREATED_AT", s.CreatedAt.Format("2006-01-02 15:04")},
 	}
+}
+
+func logsLabel(l *api.DeploymentLogs) string {
+	if l == nil || !l.Enabled {
+		return "off"
+	}
+	if l.Retention == "" {
+		return "on"
+	}
+	return "on (" + l.Retention + ")"
 }
 
 func boolLabel(b bool) string {

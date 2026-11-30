@@ -69,7 +69,8 @@ ntzh deployment get    <name> --project=<p>            # --location auto-resolve
 ntzh deployment create <name> --project=<p> --location=<l> --image=<img:tag> [opts]
 ntzh deployment deploy <name> --project=<p> --image=<img:tag> [opts]   # --location auto
 ntzh deployment rollback  <name> --project=<p> --to=<revision>         # --location auto
-ntzh deployment revisions <name> --project=<p>                         # alias: logs
+ntzh deployment revisions <name> --project=<p>                         # revision history
+ntzh deployment logs      <name> --project=<p> [--since 30m] [--level error] [-q words]
 ```
 
 ### Update env / image / scaling — use `deploy`
@@ -101,7 +102,15 @@ ntzh deployment create worker  --project=<p> --location=<l> --image=img:v1 --typ
 ntzh deployment create nightly --project=<p> --location=<l> --image=img:v1 --type=CronJob --schedule="0 2 * * *"
 ```
 
-`rollback --to <n>` must be a positive revision number from `deployment revisions`. `revisions` returns **revision history** (not pod log lines); for runtime logs fetch the signed `logUrl` from `deployment get`.
+`rollback --to <n>` must be a positive revision number from `deployment revisions`. `revisions` returns **revision history**, not log lines.
+
+### Logs
+
+`deployment logs <name>` searches stored log lines, newest first. The default window is the last hour. Set it with `--since`, or with `--start` and `--end` in RFC3339. The window can be at most 31 days wide and can't reach back more than 90 days.
+
+`--query` keeps lines that contain every word. `--level` takes fatal, error, warn, info, debug, trace or none. If the output prints a `--cursor=...` hint, run the command again with the same filters plus that cursor to get older lines.
+
+The backend stores lines only while log history is on. Turn it on with `deploy --logs`, and add `--log-retention 7d|30d|90d` to choose how long it keeps them. `--logs` alone resets retention to 7d. The error `DEPLOYMENT_LOGS_NOT_SUPPORTED` means the location lacks the logs-v2 feature.
 
 ## Domains
 

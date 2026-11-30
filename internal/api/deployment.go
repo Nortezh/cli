@@ -1,6 +1,9 @@
 package api
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 type paginate struct {
 	Page    int `json:"page"`
@@ -35,6 +38,7 @@ type CreateDeploymentOptions struct {
 	EnvGroups  []string
 	Schedule   *string
 	PullSecret *string
+	Logs       *DeploymentLogs
 }
 
 // CreateDeployment creates a new deployment (revision 1) and returns its id.
@@ -55,6 +59,7 @@ func (c *Client) CreateDeployment(ctx context.Context, project, location, name, 
 		EnvGroups  []string          `json:"envGroups"`
 		Schedule   *string           `json:"schedule"`
 		PullSecret *string           `json:"pullSecret"`
+		Logs       *DeploymentLogs   `json:"logs"`
 	}{
 		Project:    project,
 		Location:   location,
@@ -70,6 +75,7 @@ func (c *Client) CreateDeployment(ctx context.Context, project, location, name, 
 		EnvGroups:  opts.EnvGroups,
 		Schedule:   opts.Schedule,
 		PullSecret: opts.PullSecret,
+		Logs:       opts.Logs,
 	}
 	var out struct {
 		ID string `json:"id"`
@@ -109,6 +115,7 @@ type DeployOptions struct {
 	RemoveEnv  []string
 	EnvGroups  []string
 	PullSecret *string
+	Logs       *DeploymentLogs
 }
 
 // Deploy creates a new revision of an existing deployment with the given image.
@@ -129,6 +136,7 @@ func (c *Client) Deploy(ctx context.Context, project, location, name, image stri
 		RemoveEnv  []string          `json:"removeEnv"`
 		EnvGroups  []string          `json:"envGroups"`
 		PullSecret *string           `json:"pullSecret"`
+		Logs       *DeploymentLogs   `json:"logs"`
 	}{
 		Project:    project,
 		Location:   location,
@@ -143,6 +151,7 @@ func (c *Client) Deploy(ctx context.Context, project, location, name, image stri
 		RemoveEnv:  opts.RemoveEnv,
 		EnvGroups:  opts.EnvGroups,
 		PullSecret: opts.PullSecret,
+		Logs:       opts.Logs,
 	}
 	return c.Invoke(ctx, "deployment.deploy", body, nil)
 }
@@ -172,4 +181,28 @@ func (c *Client) ListRevisions(ctx context.Context, project, location, name stri
 		return nil, err
 	}
 	return out.Items, nil
+}
+
+// LogsParams filters deployment.logs. Zero values are omitted so the backend
+// applies its defaults (last hour, 200 lines, every level).
+type LogsParams struct {
+	Project  string     `json:"project"`
+	Location string     `json:"location"`
+	Name     string     `json:"name"`
+	Start    *time.Time `json:"start,omitempty"`
+	End      *time.Time `json:"end,omitempty"`
+	Query    string     `json:"query,omitempty"`
+	Limit    int        `json:"limit,omitempty"`
+	Cursor   string     `json:"cursor,omitempty"`
+	Levels   []string   `json:"levels,omitempty"`
+}
+
+// Logs returns one page of a deployment's stored log history.
+// Backend method: deployment.logs.
+func (c *Client) Logs(ctx context.Context, p LogsParams) (*LogsResult, error) {
+	var out LogsResult
+	if err := c.Invoke(ctx, "deployment.logs", p, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }

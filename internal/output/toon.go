@@ -78,6 +78,8 @@ func collectionName(items any) string {
 		return "deployments"
 	case []api.RevisionItem:
 		return "revisions"
+	case []api.LogItem:
+		return "logs"
 	case []api.Route:
 		return "routes"
 	case []api.Domain:
