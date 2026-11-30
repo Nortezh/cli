@@ -121,6 +121,12 @@ func tableRows(items any) ([]string, [][]string, error) {
 			rows = append(rows, revisionRow(it))
 		}
 		return revisionHeaders(), rows, nil
+	case []api.LogItem:
+		rows := make([][]string, 0, len(v))
+		for _, it := range v {
+			rows = append(rows, logRow(it))
+		}
+		return logHeaders(), rows, nil
 	case []api.Route:
 		rows := make([][]string, 0, len(v))
 		for _, it := range v {

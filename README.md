@@ -161,7 +161,8 @@ ntzh deployment deploy <deployment> \
   --location=<location> \
   [--set-env KEY=VALUE ...] [--remove-env KEY ...] \
   [--port <n>] [--protocol <p>] [--internal=<bool>] \
-  [--min-replica <n>] [--max-replica <n>]
+  [--min-replica <n>] [--max-replica <n>] \
+  [--logs=<bool>] [--log-retention 7d|30d|90d]
 
 # Roll back to a previous revision
 ntzh deployment rollback <deployment> \
@@ -171,6 +172,11 @@ ntzh deployment rollback <deployment> \
 
 # Revision history (newest first)
 ntzh deployment revisions <deployment> --project=<project> --location=<location>
+
+# Stored log history (newest first; default window: last hour)
+ntzh deployment logs <deployment> --project=<project> \
+  [--since 30m | --start <RFC3339> [--end <RFC3339>]] \
+  [--query "<words>"] [--level error,warn] [--limit <n>] [--cursor <c>]
 ```
 
 #### Example
@@ -189,6 +195,13 @@ Deployment list fields: `name`, `type`, `status`, `location`, `replicas`,
 `ENV:KEY` rows in table mode, or the `env` object under `--output=json`). Use `--set-env` / `--remove-env`
 on `deploy` to patch it — each flag is optional, omitted flags leave the value
 unchanged.
+
+`ntzh deployment logs` reads only lines written while log history was on.
+Turn it on with `deploy --logs` (or `create --logs`), optionally with
+`--log-retention 30d`; `--logs=false` turns it off. The setting is replaced as
+a whole, so `--logs` alone resets retention to `7d`. `deployment get` shows it
+as `LOGS on (7d)` / `off`. When more lines remain, the output prints the
+`--cursor` for the next older page — keep the other filters the same.
 
 ### Domains
 

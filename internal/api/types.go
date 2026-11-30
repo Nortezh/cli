@@ -41,6 +41,7 @@ type DeploymentDetail struct {
 	Internal         bool              `json:"internal"`
 	Env              map[string]string `json:"env"`
 	EnvGroups        []string          `json:"envGroups"`
+	Logs             *DeploymentLogs   `json:"logs"`
 	Revision         int               `json:"revision"`
 	LatestDeployedAt time.Time         `json:"latestDeployedAt"`
 	CreatedAt        time.Time         `json:"createdAt"`
@@ -178,6 +179,30 @@ type PullSecretDetail struct {
 	Registry  string    `json:"registry"`
 	Username  string    `json:"username"`
 	CreatedAt time.Time `json:"createdAt"`
+}
+
+// DeploymentLogs is a deployment's log history setting. Retention is one of
+// 7d, 30d or 90d; the backend fixes the rate and ignores any value sent.
+type DeploymentLogs struct {
+	Enabled   bool   `json:"enabled"`
+	Retention string `json:"retention,omitempty"`
+}
+
+// LogItem is one stored log line from deployment.logs.
+type LogItem struct {
+	Timestamp time.Time `json:"timestamp"`
+	Replica   string    `json:"replica"`
+	Level     string    `json:"level"`
+	Message   string    `json:"message"`
+}
+
+// LogsResult is a page of deployment.logs, newest first.
+type LogsResult struct {
+	Items      []LogItem `json:"items"`
+	Start      time.Time `json:"start"`
+	End        time.Time `json:"end"`
+	HasMore    bool      `json:"hasMore"`
+	NextCursor string    `json:"nextCursor"`
 }
 
 // RevisionItem is one entry in deployment.logRevision (revision history).

@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -18,7 +19,7 @@ func newDeploymentCmd(g *Globals) *cobra.Command {
 
 All subcommands require --project <name|slug> (or NTZH_PROJECT).
 Subcommands that target a specific deployment (get, deploy, rollback,
-revisions) also need its --location (cluster) — when omitted the CLI
+revisions, logs) also need its --location (cluster) — when omitted the CLI
 looks it up via 'deployment.list'. Set NTZH_LOCATION to skip the lookup.
 
 A "deployment" is identified by its name (e.g. 'api', 'web') and has
@@ -28,7 +29,8 @@ numbered revisions you can roll back to or inspect.`,
   ntzh deployment create api --project=acme --image=ghcr.io/acme/api:v1.0.0 --location=bkk-1
   ntzh deployment deploy staging-bo --project=acme --image=ghcr.io/acme/api:v1.2.3 --location=bkk-1
   ntzh deployment rollback staging-bo --project=acme --to=17 --location=bkk-1
-  ntzh deployment revisions staging-bo --project=acme --location=bkk-1`,
+  ntzh deployment revisions staging-bo --project=acme --location=bkk-1
+  ntzh deployment logs staging-bo --project=acme --since=30m --level=error`,
 	}
 	cmd.AddCommand(newDeploymentListCmd(g))
 	cmd.AddCommand(newDeploymentGetCmd(g))
@@ -36,6 +38,7 @@ numbered revisions you can roll back to or inspect.`,
 	cmd.AddCommand(newDeploymentDeployCmd(g))
 	cmd.AddCommand(newDeploymentRollbackCmd(g))
 	cmd.AddCommand(newDeploymentRevisionsCmd(g))
+	cmd.AddCommand(newDeploymentLogsCmd(g))
 	return cmd
 }
 
@@ -140,6 +143,8 @@ func newDeploymentCreateCmd(g *Globals) *cobra.Command {
 		maxReplica int
 		schedule   string
 		pullSecret string
+		logs       bool
+		logRetain  string
 	)
 	cmd := &cobra.Command{
 		Use:   "create <name>",
@@ -206,6 +211,9 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 			if cmd.Flags().Changed("pull-secret") {
 				opts.PullSecret = &pullSecret
 			}
+			if opts.Logs, err = logsSetting(cmd, logs, logRetain); err != nil {
+				return err
+			}
 			id, err := c.CreateDeployment(cmd.Context(), pslug, location, args[0], image, opts)
 			if err != nil {
 				return err
@@ -226,6 +234,7 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 	cmd.Flags().IntVar(&maxReplica, "max-replica", 0, "maximum replica count")
 	cmd.Flags().StringVar(&schedule, "schedule", "", "cron schedule (required for --type=CronJob)")
 	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "name of a pull secret to pull the image from a private registry")
+	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
 }
 
@@ -243,6 +252,8 @@ func newDeploymentDeployCmd(g *Globals) *cobra.Command {
 		minReplica     int
 		maxReplica     int
 		pullSecret     string
+		logs           bool
+		logRetain      string
 	)
 	cmd := &cobra.Command{
 		Use:   "deploy <name>",
@@ -252,8 +263,8 @@ container image referenced by --image. The backend pulls the image and
 rolls forward; on success the call returns with no body (exit 0).
 
 Optional --set-env / --remove-env / --env-group / --port / --protocol /
---internal / --min-replica / --max-replica flags patch the deployment in
-the same revision; omitted flags leave the existing value unchanged.
+--internal / --min-replica / --max-replica / --logs / --log-retention
+flags patch the deployment in the same revision; omitted flags leave the existing value unchanged.
 
 --env-group replaces the linked project env groups (repeatable);
 --clear-env-groups unlinks all of them. Omit both to keep the current set.
@@ -320,6 +331,9 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 			if cmd.Flags().Changed("pull-secret") {
 				opts.PullSecret = &pullSecret
 			}
+			if opts.Logs, err = logsSetting(cmd, logs, logRetain); err != nil {
+				return err
+			}
 			if err := c.Deploy(cmd.Context(), pslug, loc, args[0], image, opts); err != nil {
 				return err
 			}
@@ -339,7 +353,32 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 	cmd.Flags().IntVar(&minReplica, "min-replica", 0, "minimum replica count")
 	cmd.Flags().IntVar(&maxReplica, "max-replica", 0, "maximum replica count")
 	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "name of a pull secret to pull the image from a private registry")
+	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
+}
+
+func addLogsFlags(cmd *cobra.Command, logs *bool, retention *string) {
+	cmd.Flags().BoolVar(logs, "logs", false, "keep log history readable with 'ntzh deployment logs' (--logs=false turns it off)")
+	cmd.Flags().StringVar(retention, "log-retention", "", "log history retention: 7d (default), 30d or 90d; implies --logs")
+}
+
+// logsSetting builds the logs field from --logs / --log-retention, or nil when
+// neither was passed so the backend keeps the current setting. The backend
+// replaces the whole setting, so --logs alone resets retention to 7d.
+func logsSetting(cmd *cobra.Command, enabled bool, retention string) (*api.DeploymentLogs, error) {
+	if !cmd.Flags().Changed("logs") && !cmd.Flags().Changed("log-retention") {
+		return nil, nil
+	}
+	if !cmd.Flags().Changed("logs") {
+		enabled = true
+	}
+	if !enabled {
+		if cmd.Flags().Changed("log-retention") {
+			return nil, fmt.Errorf("--log-retention cannot be combined with --logs=false")
+		}
+		return &api.DeploymentLogs{}, nil
+	}
+	return &api.DeploymentLogs{Enabled: true, Retention: retention}, nil
 }
 
 // cleanStrings trims and drops empty entries from a repeatable string flag,
@@ -422,15 +461,12 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 func newDeploymentRevisionsCmd(g *Globals) *cobra.Command {
 	var location string
 	cmd := &cobra.Command{
-		Use:     "revisions <name>",
-		Aliases: []string{"logs"},
-		Short:   "List the revision history of a deployment (newest first)",
+		Use:   "revisions <name>",
+		Short: "List the revision history of a deployment (newest first)",
 		Long: `List every recorded revision of <name>: revision number, image,
 status (1=pending, 2=deploying, 3=deployed), who deployed it, and when.
 
-This is what backend method deployment.logRevision actually returns —
-revision history, not pod log lines. For runtime pod logs, fetch the
-signed 'logUrl' from 'ntzh deployment get <name>' and stream from there.
+For log lines use 'ntzh deployment logs <name>'.
 
 If --location is omitted the CLI resolves it from 'deployment.list'.`,
 		Example: `  ntzh deployment revisions <deployment> --project=<project> --location=<location>
@@ -466,4 +502,116 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 	}
 	cmd.Flags().StringVar(&location, "location", "", "cluster/location ID (auto-detected if omitted; honors NTZH_LOCATION)")
 	return cmd
+}
+
+func newDeploymentLogsCmd(g *Globals) *cobra.Command {
+	var (
+		location string
+		since    time.Duration
+		start    string
+		end      string
+		query    string
+		levels   []string
+		limit    int
+		cursor   string
+	)
+	cmd := &cobra.Command{
+		Use:   "logs <name>",
+		Short: "Search a deployment's stored log history (newest first)",
+		Long: `Search the stored log lines of <name>, newest first, including lines
+from replicas that no longer exist.
+
+Only lines written while log history was enabled are stored (turn it on
+with 'ntzh deployment deploy <name> --logs'), and only on locations with
+the logs-v2 feature.
+
+The window defaults to the last hour. Set it with --since, or with
+--start / --end (RFC3339). It is at most 31 days wide and never reaches
+back more than 90 days.
+
+--query keeps lines containing every word. --level keeps only the given
+levels (fatal, error, warn, info, debug, trace, none).
+
+When more lines remain, pass the printed --cursor with the same filters
+to get the next older page.
+
+If --location is omitted the CLI resolves it from 'deployment.list'.`,
+		Example: `  ntzh deployment logs <deployment> --project=<project>
+  ntzh deployment logs api --project=acme --since=30m --level=error,warn
+  ntzh deployment logs api --project=acme --query="timeout upstream" --limit=50
+  ntzh deployment logs api --project=acme --start=2026-11-29T00:00:00Z --end=2026-11-29T06:00:00Z`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if since < 0 {
+				return fmt.Errorf("--since must be positive, got %s", since)
+			}
+			if since > 0 && start != "" {
+				return fmt.Errorf("--since cannot be combined with --start")
+			}
+			params := api.LogsParams{Name: args[0], Query: query, Limit: limit, Cursor: cursor, Levels: cleanStrings(levels)}
+			var err error
+			if since > 0 {
+				t := time.Now().Add(-since)
+				params.Start = &t
+			} else if params.Start, err = parseTimeFlag("start", start); err != nil {
+				return err
+			}
+			if params.End, err = parseTimeFlag("end", end); err != nil {
+				return err
+			}
+			name, err := requireProject(g.Project)
+			if err != nil {
+				return err
+			}
+			c, err := buildClient(g)
+			if err != nil {
+				return err
+			}
+			if params.Project, err = resolveProjectSlug(cmd.Context(), c, name); err != nil {
+				return err
+			}
+			if params.Location, err = resolveLocation(cmd.Context(), c, params.Project, args[0], location); err != nil {
+				return err
+			}
+			res, err := c.Logs(cmd.Context(), params)
+			if err != nil {
+				return err
+			}
+			p, err := output.NewPrinter(g.Output, cmd.OutOrStdout())
+			if err != nil {
+				return err
+			}
+			if g.Output == "json" {
+				return p.Print(res)
+			}
+			if err := p.PrintList(res.Items); err != nil {
+				return err
+			}
+			if res.HasMore {
+				output.Hints(cmd.OutOrStdout(), g.Output,
+					"older lines remain: rerun with the same filters plus --cursor="+res.NextCursor)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&location, "location", "", "cluster/location ID (auto-detected if omitted; honors NTZH_LOCATION)")
+	cmd.Flags().DurationVar(&since, "since", 0, "show lines newer than this, e.g. 15m, 6h (default 1h)")
+	cmd.Flags().StringVar(&start, "start", "", "window start, RFC3339 (e.g. 2026-11-29T00:00:00Z)")
+	cmd.Flags().StringVar(&end, "end", "", "window end, RFC3339 (default now)")
+	cmd.Flags().StringVarP(&query, "query", "q", "", "keep lines containing every word")
+	cmd.Flags().StringSliceVar(&levels, "level", nil, "keep only these levels: fatal, error, warn, info, debug, trace, none (repeatable or comma-separated)")
+	cmd.Flags().IntVar(&limit, "limit", 0, "lines per page, 1-500 (default 200)")
+	cmd.Flags().StringVar(&cursor, "cursor", "", "continue from a previous page's cursor")
+	return cmd
+}
+
+func parseTimeFlag(name, v string) (*time.Time, error) {
+	if v == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		return nil, fmt.Errorf("--%s: expected RFC3339 time like 2026-11-29T00:00:00Z, got %q", name, v)
+	}
+	return &t, nil
 }

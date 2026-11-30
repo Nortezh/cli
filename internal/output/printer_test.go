@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nortezh/cli/internal/api"
 )
@@ -147,5 +148,77 @@ func TestPrinter_JSON_Single(t *testing.T) {
 	}
 	if got.Name != "alpha" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestPrinter_TOON_DeploymentDetail_Logs(t *testing.T) {
+	cases := []struct {
+		name string
+		logs *api.DeploymentLogs
+		want string
+	}{
+		{"nil", nil, "  logs: off\n"},
+		{"disabled", &api.DeploymentLogs{}, "  logs: off\n"},
+		{"enabled", &api.DeploymentLogs{Enabled: true, Retention: "7d"}, "  logs: on (7d)\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			p, _ := NewPrinter("toon", &buf)
+			if err := p.Print(api.DeploymentDetail{Name: "web", Logs: tc.logs}); err != nil {
+				t.Fatalf("Print: %v", err)
+			}
+			if !strings.Contains(buf.String(), tc.want) {
+				t.Fatalf("missing %q in: %s", tc.want, buf.String())
+			}
+		})
+	}
+}
+
+func TestPrinter_Table_DeploymentDetail_Logs(t *testing.T) {
+	var buf bytes.Buffer
+	p, _ := NewPrinter("table", &buf)
+	if err := p.Print(api.DeploymentDetail{Name: "web", Logs: &api.DeploymentLogs{Enabled: true, Retention: "30d"}}); err != nil {
+		t.Fatalf("Print: %v", err)
+	}
+	if !strings.Contains(buf.String(), "LOGS") || !strings.Contains(buf.String(), "on (30d)") {
+		t.Fatalf("missing LOGS row, got: %s", buf.String())
+	}
+}
+
+func TestPrinter_TOON_Logs(t *testing.T) {
+	var buf bytes.Buffer
+	p, _ := NewPrinter("toon", &buf)
+	items := []api.LogItem{
+		{Timestamp: time.Date(2026, 11, 29, 1, 2, 3, 456_000_000, time.UTC), Replica: "x7k2", Level: "ERROR", Message: "boom, again\n"},
+		{Timestamp: time.Date(2026, 11, 29, 1, 2, 0, 0, time.UTC), Replica: "x7k2", Level: "INFO", Message: "started"},
+	}
+	if err := p.PrintList(items); err != nil {
+		t.Fatalf("PrintList: %v", err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "logs[2]{time,replica,level,message}:") {
+		t.Fatalf("missing TOON header, got: %s", out)
+	}
+	// Trailing newline is trimmed; the comma forces quoting.
+	if !strings.Contains(out, `  2026-11-29 01:02:03.456,x7k2,ERROR,"boom, again"`+"\n") {
+		t.Fatalf("missing row, got: %s", out)
+	}
+	if !strings.Contains(out, "  2026-11-29 01:02:00.000,x7k2,INFO,started\n") {
+		t.Fatalf("missing row, got: %s", out)
+	}
+	if !strings.Contains(out, "count: 2") {
+		t.Fatalf("missing count, got: %s", out)
+	}
+}
+
+func TestPrinter_TOON_Logs_Empty(t *testing.T) {
+	var buf bytes.Buffer
+	p, _ := NewPrinter("toon", &buf)
+	if err := p.PrintList([]api.LogItem{}); err != nil {
+		t.Fatalf("PrintList: %v", err)
+	}
+	if got := strings.TrimSpace(buf.String()); got != "logs: 0 found" {
+		t.Fatalf("expected definitive empty state, got: %q", got)
 	}
 }

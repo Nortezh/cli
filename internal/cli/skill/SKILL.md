@@ -69,7 +69,8 @@ ntzh deployment get    <name> --project=<p>            # --location auto-resolve
 ntzh deployment create <name> --project=<p> --location=<l> --image=<img:tag> [opts]
 ntzh deployment deploy <name> --project=<p> --image=<img:tag> [opts]   # --location auto
 ntzh deployment rollback  <name> --project=<p> --to=<revision>         # --location auto
-ntzh deployment revisions <name> --project=<p>                         # alias: logs
+ntzh deployment revisions <name> --project=<p>                         # revision history
+ntzh deployment logs      <name> --project=<p> [--since 30m] [--level error] [-q words]
 ```
 
 ### Update env / image / scaling — use `deploy`
@@ -101,7 +102,11 @@ ntzh deployment create worker  --project=<p> --location=<l> --image=img:v1 --typ
 ntzh deployment create nightly --project=<p> --location=<l> --image=img:v1 --type=CronJob --schedule="0 2 * * *"
 ```
 
-`rollback --to <n>` must be a positive revision number from `deployment revisions`. `revisions` returns **revision history** (not pod log lines); for runtime logs fetch the signed `logUrl` from `deployment get`.
+`rollback --to <n>` must be a positive revision number from `deployment revisions`. `revisions` returns **revision history**, not log lines.
+
+### Logs
+
+`deployment logs <name>` searches stored log history, newest first (default: last hour; `--since`, or `--start`/`--end` RFC3339; max 31-day window, 90 days back). `--query` matches every word; `--level` takes fatal,error,warn,info,debug,trace,none. If it prints a `--cursor=...` hint, rerun with the same filters plus that cursor for older lines. Only lines written while history was on are stored: enable with `deploy --logs [--log-retention 7d|30d|90d]` (`--logs` alone resets retention to 7d). `DEPLOYMENT_LOGS_NOT_SUPPORTED` = location lacks logs-v2.
 
 ## Domains
 
