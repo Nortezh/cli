@@ -88,7 +88,7 @@ ntzh deployment deploy api --project=<p> --image=img:v2 \
 
 `--image` is **required** on `deploy`. To change only env/scaling, still pass the current image (from `deployment get`). Returns when the revision is accepted — does **not** wait for rollout. Poll with `deployment get` or `deployment revisions`.
 
-`deployment get <name>` shows current env (TOON keys prefixed `env.`, table rows prefixed `ENV:`, or the `env` object under `--output json`). Secret bindings show as `secret_env.KEY: name (state)` — never the secret value.
+`deployment get <name>` shows current env (TOON keys prefixed `env.`, table rows prefixed `ENV:`, or the `env` object under `--output json`). Secret bindings show as `secret_env.KEY: name (state)`. The output does not include the secret value.
 
 `--secret-env KEY=SECRET` binds an env key to a project secret by name. Create the secret first (`ntzh secret create <name> --project=<p> --value=$VALUE`); the flag never creates one. On `deploy` it replaces every secret binding; `--clear-secret-envs` removes them all. Omit both to keep the current bindings. The same key cannot also be a plain `--env` or `--set-env` value. `create` takes `--secret-env` too.
 
