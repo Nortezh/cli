@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -135,6 +136,7 @@ func newDeploymentCreateCmd(g *Globals) *cobra.Command {
 		location   string
 		dtype      string
 		env        []string
+		secretEnv  []string
 		envGroup   []string
 		port       int
 		protocol   string
@@ -161,6 +163,7 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
   ntzh deployment create worker --project=acme --location=bkk-1 --image=img:v1 --type=Worker
   ntzh deployment create nightly --project=acme --location=bkk-1 --image=img:v1 --type=CronJob --schedule="0 2 * * *"
   ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --env DB_URL=postgres://... --env DEBUG=true
+  ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --secret-env DB_PASSWORD=db-password
   ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --env-group shared --env-group prod`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -172,6 +175,13 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 			}
 			envMap, err := parseSetEnv(env)
 			if err != nil {
+				return err
+			}
+			secretRefs, err := parseSecretEnv(secretEnv)
+			if err != nil {
+				return err
+			}
+			if err := secretEnvConflict(envMap, secretRefs); err != nil {
 				return err
 			}
 			name, err := requireProject(g.Project)
@@ -189,6 +199,12 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 			opts := api.CreateDeploymentOptions{Type: dtype, Env: envMap}
 			if groups := cleanStrings(envGroup); len(groups) > 0 {
 				opts.EnvGroups = groups
+			}
+			if len(secretRefs) > 0 {
+				opts.SecretEnvs, err = resolveSecretEnvs(cmd.Context(), c, pslug, secretRefs)
+				if err != nil {
+					return err
+				}
 			}
 			if cmd.Flags().Changed("port") {
 				opts.Port = &port
@@ -226,6 +242,7 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 	cmd.Flags().StringVar(&location, "location", "", "cluster/location ID, e.g. bkk-1 (required)")
 	cmd.Flags().StringVar(&dtype, "type", "", "deployment type: WebService (default), Worker, CronJob, InternalTCPService")
 	cmd.Flags().StringArrayVar(&env, "env", nil, "env var KEY=VALUE (repeatable)")
+	cmd.Flags().StringArrayVar(&secretEnv, "secret-env", nil, "bind env KEY to a project secret NAME (repeatable)")
 	cmd.Flags().StringArrayVar(&envGroup, "env-group", nil, "link project env group by NAME (repeatable)")
 	cmd.Flags().IntVar(&port, "port", 0, "container port the service listens on")
 	cmd.Flags().StringVar(&protocol, "protocol", "", "service protocol (http, http2, tcp, ...)")
@@ -244,6 +261,8 @@ func newDeploymentDeployCmd(g *Globals) *cobra.Command {
 		location       string
 		setEnv         []string
 		removeEnv      []string
+		secretEnv      []string
+		clearSecrets   bool
 		envGroup       []string
 		clearEnvGroups bool
 		port           int
@@ -262,9 +281,14 @@ func newDeploymentDeployCmd(g *Globals) *cobra.Command {
 container image referenced by --image. The backend pulls the image and
 rolls forward; on success the call returns with no body (exit 0).
 
-Optional --set-env / --remove-env / --env-group / --port / --protocol /
---internal / --min-replica / --max-replica / --logs / --log-retention
-flags patch the deployment in the same revision; omitted flags leave the existing value unchanged.
+Optional --set-env / --remove-env / --secret-env / --env-group / --port /
+--protocol / --internal / --min-replica / --max-replica / --logs /
+--log-retention flags patch the deployment in the same revision; omitted
+flags leave the existing value unchanged.
+
+--secret-env replaces every secret env binding (repeatable, KEY=SECRET).
+--clear-secret-envs removes them all. Omit both to keep the current bindings.
+The same key cannot also be set with --set-env.
 
 --env-group replaces the linked project env groups (repeatable);
 --clear-env-groups unlinks all of them. Omit both to keep the current set.
@@ -275,6 +299,8 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 		Example: `  ntzh deployment deploy <deployment> --project=<project> --image=<image> --location=<location>
   ntzh deployment deploy staging-bo --project=acme --image=ghcr.io/acme/api:v1.2.3 --location=bkk-1
   ntzh deployment deploy api --project=acme --image=img:v2 --set-env DB_URL=postgres://... --set-env DEBUG=true
+  ntzh deployment deploy api --project=acme --image=img:v2 --secret-env DB_PASSWORD=db-password
+  ntzh deployment deploy api --project=acme --image=img:v2 --clear-secret-envs
   ntzh deployment deploy api --project=acme --image=img:v2 --env-group shared --env-group prod
   ntzh deployment deploy api --project=acme --image=img:v2 --clear-env-groups
   ntzh deployment deploy api --project=acme --image=img:v2 --remove-env STALE_FLAG --port 8080`,
@@ -286,8 +312,18 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 			if clearEnvGroups && cmd.Flags().Changed("env-group") {
 				return fmt.Errorf("--clear-env-groups cannot be combined with --env-group")
 			}
+			if clearSecrets && cmd.Flags().Changed("secret-env") {
+				return fmt.Errorf("--clear-secret-envs cannot be combined with --secret-env")
+			}
 			addEnv, err := parseSetEnv(setEnv)
 			if err != nil {
+				return err
+			}
+			secretRefs, err := parseSecretEnv(secretEnv)
+			if err != nil {
+				return err
+			}
+			if err := secretEnvConflict(addEnv, secretRefs); err != nil {
 				return err
 			}
 			name, err := requireProject(g.Project)
@@ -312,6 +348,15 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 				opts.EnvGroups = []string{}
 			case cmd.Flags().Changed("env-group"):
 				opts.EnvGroups = cleanStrings(envGroup)
+			}
+			switch {
+			case clearSecrets:
+				opts.SecretEnvs = []api.SecretEnv{}
+			case len(secretRefs) > 0:
+				opts.SecretEnvs, err = resolveSecretEnvs(cmd.Context(), c, pslug, secretRefs)
+				if err != nil {
+					return err
+				}
 			}
 			if cmd.Flags().Changed("port") {
 				opts.Port = &port
@@ -345,6 +390,8 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 	cmd.Flags().StringVar(&location, "location", "", "cluster/location ID (auto-detected if omitted; honors NTZH_LOCATION)")
 	cmd.Flags().StringArrayVar(&setEnv, "set-env", nil, "merge env var KEY=VALUE (repeatable)")
 	cmd.Flags().StringArrayVar(&removeEnv, "remove-env", nil, "remove env var by KEY (repeatable)")
+	cmd.Flags().StringArrayVar(&secretEnv, "secret-env", nil, "replace secret env bindings with KEY=SECRET (repeatable); omit to leave unchanged")
+	cmd.Flags().BoolVar(&clearSecrets, "clear-secret-envs", false, "remove all secret env bindings")
 	cmd.Flags().StringArrayVar(&envGroup, "env-group", nil, "replace linked env groups with these NAMEs (repeatable); omit to leave unchanged")
 	cmd.Flags().BoolVar(&clearEnvGroups, "clear-env-groups", false, "unlink all env groups from the deployment")
 	cmd.Flags().IntVar(&port, "port", 0, "container port the service listens on")
@@ -405,6 +452,68 @@ func parseSetEnv(pairs []string) (map[string]string, error) {
 			return nil, fmt.Errorf("--set-env: expected KEY=VALUE, got %q", kv)
 		}
 		out[kv[:i]] = kv[i+1:]
+	}
+	return out, nil
+}
+
+type secretEnvRef struct {
+	EnvName string
+	Secret  string
+}
+
+// parseSecretEnv parses KEY=SECRET pairs. The secret name is lowercased to
+// match the backend. An empty value is rejected.
+func parseSecretEnv(pairs []string) ([]secretEnvRef, error) {
+	if len(pairs) == 0 {
+		return nil, nil
+	}
+	out := make([]secretEnvRef, 0, len(pairs))
+	seen := make(map[string]struct{}, len(pairs))
+	for _, kv := range pairs {
+		i := strings.IndexByte(kv, '=')
+		if i <= 0 || strings.TrimSpace(kv[i+1:]) == "" {
+			return nil, fmt.Errorf("--secret-env: expected KEY=SECRET, got %q", kv)
+		}
+		key := kv[:i]
+		if _, ok := seen[key]; ok {
+			return nil, fmt.Errorf("--secret-env: duplicate key %q", key)
+		}
+		seen[key] = struct{}{}
+		out = append(out, secretEnvRef{EnvName: key, Secret: strings.ToLower(strings.TrimSpace(kv[i+1:]))})
+	}
+	return out, nil
+}
+
+func secretEnvConflict(env map[string]string, refs []secretEnvRef) error {
+	for _, ref := range refs {
+		if _, ok := env[ref.EnvName]; ok {
+			return fmt.Errorf("env %q cannot be both a plain value and a secret", ref.EnvName)
+		}
+	}
+	return nil
+}
+
+// resolveSecretEnvs maps secret names to ids via secret.list. The value is
+// never fetched.
+func resolveSecretEnvs(ctx context.Context, c *api.Client, project string, refs []secretEnvRef) ([]api.SecretEnv, error) {
+	listed, err := c.ListSecrets(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]string, len(listed))
+	for _, s := range listed {
+		name := strings.ToLower(s.Name)
+		if _, ok := ids[name]; !ok {
+			ids[name] = s.ID
+		}
+	}
+	out := make([]api.SecretEnv, 0, len(refs))
+	for _, ref := range refs {
+		id, ok := ids[ref.Secret]
+		if !ok || id == "" {
+			return nil, fmt.Errorf("secret %q not found", ref.Secret)
+		}
+		out = append(out, api.SecretEnv{EnvName: ref.EnvName, SecretID: id})
 	}
 	return out, nil
 }

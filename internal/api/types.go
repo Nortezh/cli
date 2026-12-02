@@ -28,31 +28,32 @@ type Deployment struct {
 // DeploymentDetail mirrors the backend deployment.get response (GetResult).
 // Field names use the backend's camelCase tags exactly.
 type DeploymentDetail struct {
-	ID               string            `json:"id"`
-	Project          string            `json:"project"`
-	Location         string            `json:"location"`
-	Name             string            `json:"name"`
-	Image            string            `json:"image"`
-	MinReplica       int               `json:"minReplica"`
-	MaxReplica       int               `json:"maxReplica"`
-	Type             string            `json:"type"`
-	Port             int               `json:"port"`
-	Protocol         string            `json:"protocol"`
-	Internal         bool              `json:"internal"`
-	Env              map[string]string `json:"env"`
-	EnvGroups        []string          `json:"envGroups"`
-	Logs             *DeploymentLogs   `json:"logs"`
-	Revision         int               `json:"revision"`
-	LatestDeployedAt time.Time         `json:"latestDeployedAt"`
-	CreatedAt        time.Time         `json:"createdAt"`
-	Action           string            `json:"action"`
-	ActionStatus     string            `json:"actionStatus"`
-	Resources        *Resource         `json:"resource"`
-	URL              string            `json:"url"`
-	InternalURL      string            `json:"internalUrl"`
-	LogURL           string            `json:"logUrl"`
-	StatusURL        string            `json:"statusUrl"`
-	DeployedByEmail  string            `json:"deployedByEmail"`
+	ID               string             `json:"id"`
+	Project          string             `json:"project"`
+	Location         string             `json:"location"`
+	Name             string             `json:"name"`
+	Image            string             `json:"image"`
+	MinReplica       int                `json:"minReplica"`
+	MaxReplica       int                `json:"maxReplica"`
+	Type             string             `json:"type"`
+	Port             int                `json:"port"`
+	Protocol         string             `json:"protocol"`
+	Internal         bool               `json:"internal"`
+	Env              map[string]string  `json:"env"`
+	EnvGroups        []string           `json:"envGroups"`
+	SecretEnvs       []SecretEnvBinding `json:"secretEnvs"`
+	Logs             *DeploymentLogs    `json:"logs"`
+	Revision         int                `json:"revision"`
+	LatestDeployedAt time.Time          `json:"latestDeployedAt"`
+	CreatedAt        time.Time          `json:"createdAt"`
+	Action           string             `json:"action"`
+	ActionStatus     string             `json:"actionStatus"`
+	Resources        *Resource          `json:"resource"`
+	URL              string             `json:"url"`
+	InternalURL      string             `json:"internalUrl"`
+	LogURL           string             `json:"logUrl"`
+	StatusURL        string             `json:"statusUrl"`
+	DeployedByEmail  string             `json:"deployedByEmail"`
 }
 
 // Memory returns the requested memory string ("Shared" when unset).
@@ -161,6 +162,26 @@ type DomainVerificationSSL struct {
 
 type DomainDNSConfig struct {
 	CName []string `json:"cname"`
+}
+
+// Secret is one row in secret.list. The value is never returned.
+type Secret struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// SecretEnv binds one deployment env key to a secret id (not the secret name).
+type SecretEnv struct {
+	EnvName  string `json:"envName"`
+	SecretID string `json:"secretId"`
+}
+
+// SecretEnvBinding is one deployment.get secretEnvs row. State is
+// up_to_date, pending, or unavailable. The secret value is not included.
+type SecretEnvBinding struct {
+	SecretEnv
+	SecretName string `json:"secretName"`
+	State      string `json:"state"`
 }
 
 // PullSecret is one row in pullSecret.list. The password is never returned.

@@ -160,6 +160,7 @@ ntzh deployment deploy <deployment> \
   --image=<image> \
   --location=<location> \
   [--set-env KEY=VALUE ...] [--remove-env KEY ...] \
+  [--secret-env KEY=SECRET ...] [--clear-secret-envs] \
   [--port <n>] [--protocol <p>] [--internal=<bool>] \
   [--min-replica <n>] [--max-replica <n>] \
   [--logs=<bool>] [--log-retention 7d|30d|90d]
@@ -195,6 +196,12 @@ Deployment list fields: `name`, `type`, `status`, `location`, `replicas`,
 `ENV:KEY` rows in table mode, or the `env` object under `--output=json`). Use `--set-env` / `--remove-env`
 on `deploy` to patch it — each flag is optional, omitted flags leave the value
 unchanged.
+
+`--secret-env KEY=SECRET` binds an env key to a project secret by name. On
+`deploy` it replaces every secret binding; `--clear-secret-envs` removes them
+all. Omit both to keep the current bindings. The same key cannot also be a
+plain env value. `deployment get` shows the secret name and state
+(`secret_env.KEY`), never the secret value.
 
 `ntzh deployment logs` reads only lines written while log history was on.
 Turn it on with `deploy --logs` (or `create --logs`), optionally with
