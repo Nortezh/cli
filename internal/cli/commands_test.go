@@ -212,6 +212,46 @@ func TestDeploymentDeploy_EnvGroups(t *testing.T) {
 	}
 }
 
+func TestSecretCreate(t *testing.T) {
+	_ = setupAuthed(t)
+	var seen map[string]any
+	srv := newFakeBackend(t, map[string]func([]byte) string{
+		"project.list": func([]byte) string {
+			return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
+		},
+		"secret.create": func(body []byte) string {
+			_ = json.Unmarshal(body, &seen)
+			return `{"ok":true,"result":{"id":"99","name":"db-password"}}`
+		},
+	})
+
+	cmd := NewRootCmd("test", "none", "unknown")
+	cmd.SetArgs([]string{"secret", "create", "db-password",
+		"--server", srv.URL, "--project", "alpha", "--value", "s3cret"})
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if seen["project"] != "p-slug" || seen["name"] != "db-password" || seen["value"] != "s3cret" {
+		t.Fatalf("body: %v", seen)
+	}
+	if !strings.Contains(out.String(), "secret created: db-password (id=99)") || strings.Contains(out.String(), "s3cret") {
+		t.Fatalf("got %q", out.String())
+	}
+}
+
+func TestSecretCreateRequiresValue(t *testing.T) {
+	cmd := NewRootCmd("test", "none", "unknown")
+	cmd.SetArgs([]string{"secret", "create", "db-password", "--project", "alpha"})
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), "--value is required") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
 func TestDeploymentDeploy_SecretEnvs(t *testing.T) {
 	const secrets = `{"ok":true,"result":{"items":[{"id":"99","name":"db-password"}],"paginate":{"next":false}}}`
 	cases := []struct {

@@ -26,3 +26,18 @@ func (c *Client) ListSecrets(ctx context.Context, project string) ([]Secret, err
 		}
 	}
 }
+
+// CreateSecret stores a new secret. The result is metadata only; the value
+// is not returned.
+func (c *Client) CreateSecret(ctx context.Context, project, name, value string) (*Secret, error) {
+	body := struct {
+		Project string `json:"project"`
+		Name    string `json:"name"`
+		Value   string `json:"value"`
+	}{project, name, value}
+	var out Secret
+	if err := c.Invoke(ctx, "secret.create", body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

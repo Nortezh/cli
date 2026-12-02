@@ -197,10 +197,11 @@ Deployment list fields: `name`, `type`, `status`, `location`, `replicas`,
 on `deploy` to patch it — each flag is optional, omitted flags leave the value
 unchanged.
 
-`--secret-env KEY=SECRET` binds an env key to a project secret by name. On
-`deploy` it replaces every secret binding; `--clear-secret-envs` removes them
-all. Omit both to keep the current bindings. The same key cannot also be a
-plain env value. `deployment get` shows the secret name and state
+`--secret-env KEY=SECRET` binds an env key to a project secret by name. The
+secret must already exist (`ntzh secret create`); the flag does not create
+one. On `deploy` it replaces every secret binding; `--clear-secret-envs`
+removes them all. Omit both to keep the current bindings. The same key cannot
+also be a plain env value. `deployment get` shows the secret name and state
 (`secret_env.KEY`), never the secret value.
 
 `ntzh deployment logs` reads only lines written while log history was on.
@@ -209,6 +210,15 @@ Turn it on with `deploy --logs` (or `create --logs`), optionally with
 a whole, so `--logs` alone resets retention to `7d`. `deployment get` shows it
 as `LOGS on (7d)` / `off`. When more lines remain, the output prints the
 `--cursor` for the next older page. Pass it with the same filters.
+
+### Secrets
+
+```sh
+ntzh secret create <name> --project=<project> --value=<value>
+```
+
+Create the secret before `--secret-env`. The value is not printed back.
+Prefer `--value=$TOKEN` so it stays out of shell history.
 
 ### Domains
 

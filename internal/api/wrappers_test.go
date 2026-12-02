@@ -139,6 +139,24 @@ func TestDeploySecretEnvs(t *testing.T) {
 	}
 }
 
+func TestCreateSecret(t *testing.T) {
+	c, seen := captureClient(t, "secret.create",
+		`{"ok":true,"result":{"id":"99","name":"db-password"}}`)
+
+	got, err := c.CreateSecret(context.Background(), "acme", "db-password", "s3cret")
+	if err != nil {
+		t.Fatalf("CreateSecret: %v", err)
+	}
+	if got.ID != "99" || got.Name != "db-password" {
+		t.Fatalf("got %+v", got)
+	}
+	var sent map[string]any
+	_ = json.Unmarshal([]byte(*seen), &sent)
+	if sent["project"] != "acme" || sent["name"] != "db-password" || sent["value"] != "s3cret" {
+		t.Fatalf("body: %v", sent)
+	}
+}
+
 func TestListSecretsPages(t *testing.T) {
 	var pages []float64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
