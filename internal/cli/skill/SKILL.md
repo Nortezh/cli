@@ -81,13 +81,16 @@ ntzh deployment logs      <name> --project=<p> [--since 30m] [--level error] [-q
 ntzh deployment deploy api --project=<p> --image=img:v2 \
   --set-env DB_URL=postgres://... --set-env DEBUG=true \   # merge (repeatable)
   --remove-env STALE_FLAG \                                # delete a key (repeatable)
+  --secret-env DB_PASSWORD=db-password \                   # replace secret bindings (repeatable)
   --port 8080 --protocol http --internal=false \
   --min-replica 1 --max-replica 3
 ```
 
 `--image` is **required** on `deploy`. To change only env/scaling, still pass the current image (from `deployment get`). Returns when the revision is accepted — does **not** wait for rollout. Poll with `deployment get` or `deployment revisions`.
 
-`deployment get <name>` shows current env (TOON keys prefixed `env.`, table rows prefixed `ENV:`, or the `env` object under `--output json`).
+`deployment get <name>` shows current env (TOON keys prefixed `env.`, table rows prefixed `ENV:`, or the `env` object under `--output json`). Secret bindings show as `secret_env.KEY: name (state)`. The output does not include the secret value.
+
+`--secret-env KEY=SECRET` binds an env key to a project secret by name. Create the secret first (`ntzh secret create <name> --project=<p> --value=$VALUE`); the flag never creates one. On `deploy` it replaces every secret binding; `--clear-secret-envs` removes them all. Omit both to keep the current bindings. The same key cannot also be a plain `--env` or `--set-env` value. `create` takes `--secret-env` too.
 
 ### `create` vs `deploy` — flag names differ ⚠️
 

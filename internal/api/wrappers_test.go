@@ -114,6 +114,81 @@ func TestDeploy(t *testing.T) {
 	}
 }
 
+func TestDeploySecretEnvs(t *testing.T) {
+	cases := []struct {
+		name string
+		opts DeployOptions
+		want any
+	}{
+		{"replace", DeployOptions{SecretEnvs: []SecretEnv{{EnvName: "DB_PASSWORD", SecretID: "99"}}}, []any{map[string]any{"envName": "DB_PASSWORD", "secretId": "99"}}},
+		{"clear", DeployOptions{SecretEnvs: []SecretEnv{}}, []any{}},
+		{"omit", DeployOptions{}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, seen := captureClient(t, "deployment.deploy", `{"ok":true,"result":null}`)
+			if err := c.Deploy(context.Background(), "proj", "bkk-1", "web", "img:1", tc.opts); err != nil {
+				t.Fatalf("Deploy: %v", err)
+			}
+			var sent map[string]any
+			_ = json.Unmarshal([]byte(*seen), &sent)
+			if !reflect.DeepEqual(sent["secretEnvs"], tc.want) {
+				t.Fatalf("secretEnvs = %#v, want %#v", sent["secretEnvs"], tc.want)
+			}
+		})
+	}
+}
+
+func TestCreateSecret(t *testing.T) {
+	c, seen := captureClient(t, "secret.create",
+		`{"ok":true,"result":{"id":"99","name":"db-password"}}`)
+
+	got, err := c.CreateSecret(context.Background(), "acme", "db-password", "s3cret")
+	if err != nil {
+		t.Fatalf("CreateSecret: %v", err)
+	}
+	if got.ID != "99" || got.Name != "db-password" {
+		t.Fatalf("got %+v", got)
+	}
+	var sent map[string]any
+	_ = json.Unmarshal([]byte(*seen), &sent)
+	if sent["project"] != "acme" || sent["name"] != "db-password" || sent["value"] != "s3cret" {
+		t.Fatalf("body: %v", sent)
+	}
+}
+
+func TestListSecretsPages(t *testing.T) {
+	var pages []float64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Paginate struct {
+				Page float64 `json:"page"`
+			} `json:"paginate"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		pages = append(pages, body.Paginate.Page)
+		switch body.Paginate.Page {
+		case 1:
+			_, _ = w.Write([]byte(`{"ok":true,"result":{"items":[{"id":"1","name":"db-password"}],"paginate":{"next":true}}}`))
+		default:
+			_, _ = w.Write([]byte(`{"ok":true,"result":{"items":[{"id":"2","name":"token"}],"paginate":{"next":false}}}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c := &Client{BaseURL: srv.URL, HTTPClient: srv.Client(), Creds: &fakeCreds{token: "x"}}
+
+	got, err := c.ListSecrets(context.Background(), "acme")
+	if err != nil {
+		t.Fatalf("ListSecrets: %v", err)
+	}
+	if len(got) != 2 || got[0].Name != "db-password" || got[1].ID != "2" {
+		t.Fatalf("got %+v", got)
+	}
+	if !reflect.DeepEqual(pages, []float64{1, 2}) {
+		t.Fatalf("pages = %v", pages)
+	}
+}
+
 // TestDeployPreservesEnvGroups verifies that a nil EnvGroups marshals to JSON
 // null so the backend leaves the linked groups unchanged.
 func TestDeployPreservesEnvGroups(t *testing.T) {

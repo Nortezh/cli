@@ -36,6 +36,7 @@ type CreateDeploymentOptions struct {
 	MaxReplica *int
 	Env        map[string]string
 	EnvGroups  []string
+	SecretEnvs []SecretEnv
 	Schedule   *string
 	PullSecret *string
 	Logs       *DeploymentLogs
@@ -57,6 +58,7 @@ func (c *Client) CreateDeployment(ctx context.Context, project, location, name, 
 		Internal   *bool             `json:"internal"`
 		Env        map[string]string `json:"env"`
 		EnvGroups  []string          `json:"envGroups"`
+		SecretEnvs []SecretEnv       `json:"secretEnvs"`
 		Schedule   *string           `json:"schedule"`
 		PullSecret *string           `json:"pullSecret"`
 		Logs       *DeploymentLogs   `json:"logs"`
@@ -73,6 +75,7 @@ func (c *Client) CreateDeployment(ctx context.Context, project, location, name, 
 		Internal:   opts.Internal,
 		Env:        opts.Env,
 		EnvGroups:  opts.EnvGroups,
+		SecretEnvs: opts.SecretEnvs,
 		Schedule:   opts.Schedule,
 		PullSecret: opts.PullSecret,
 		Logs:       opts.Logs,
@@ -105,6 +108,10 @@ func (c *Client) GetDeployment(ctx context.Context, project, location, name stri
 // EnvGroups follows the backend's replace semantics: nil leaves the linked
 // groups unchanged, a non-nil slice replaces them (an empty non-nil slice
 // clears all links).
+//
+// SecretEnvs uses the same replace semantics: nil leaves the current secret
+// bindings unchanged, a non-nil slice replaces them, and an empty non-nil
+// slice clears them. SecretID is the secret id, not its name.
 type DeployOptions struct {
 	MinReplica *int
 	MaxReplica *int
@@ -114,6 +121,7 @@ type DeployOptions struct {
 	AddEnv     map[string]string
 	RemoveEnv  []string
 	EnvGroups  []string
+	SecretEnvs []SecretEnv
 	PullSecret *string
 	Logs       *DeploymentLogs
 }
@@ -135,6 +143,7 @@ func (c *Client) Deploy(ctx context.Context, project, location, name, image stri
 		AddEnv     map[string]string `json:"addEnv"`
 		RemoveEnv  []string          `json:"removeEnv"`
 		EnvGroups  []string          `json:"envGroups"`
+		SecretEnvs []SecretEnv       `json:"secretEnvs"`
 		PullSecret *string           `json:"pullSecret"`
 		Logs       *DeploymentLogs   `json:"logs"`
 	}{
@@ -150,6 +159,7 @@ func (c *Client) Deploy(ctx context.Context, project, location, name, image stri
 		AddEnv:     opts.AddEnv,
 		RemoveEnv:  opts.RemoveEnv,
 		EnvGroups:  opts.EnvGroups,
+		SecretEnvs: opts.SecretEnvs,
 		PullSecret: opts.PullSecret,
 		Logs:       opts.Logs,
 	}

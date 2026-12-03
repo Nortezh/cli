@@ -71,6 +71,17 @@ func deploymentDetailRows(d api.DeploymentDetail) [][]string {
 			rows = append(rows, []string{"ENV:" + k, d.Env[k]})
 		}
 	}
+	if len(d.SecretEnvs) > 0 {
+		bindings := append([]api.SecretEnvBinding(nil), d.SecretEnvs...)
+		sort.Slice(bindings, func(i, j int) bool { return bindings[i].EnvName < bindings[j].EnvName })
+		for _, b := range bindings {
+			name := b.SecretName
+			if name == "" {
+				name = b.SecretID
+			}
+			rows = append(rows, []string{"SECRET_ENV:" + b.EnvName, name + " (" + b.State + ")"})
+		}
+	}
 	return rows
 }
 
