@@ -93,7 +93,7 @@ func newDeploymentGetCmd(g *Globals) *cobra.Command {
 		Short: "Show details for a single deployment",
 		Long: `Fetch one deployment by its name (e.g. 'api', 'web') within the
 selected project. Returns the current revision, image reference, status,
-replica counts, memory request, and routing URLs.
+replica counts, CPU and memory requests and limits, and routing URLs.
 
 If --location is omitted the CLI resolves it from 'deployment.list'.`,
 		Example: `  ntzh deployment get <deployment> --project=<project> --location=<location>
@@ -150,6 +150,10 @@ func newDeploymentCreateCmd(g *Globals) *cobra.Command {
 		logRetain  string
 		command    []string
 		cmdArgs    []string
+		cpuReq     string
+		cpuLim     string
+		memReq     string
+		memLim     string
 	)
 	cmd := &cobra.Command{
 		Use:   "create <name>",
@@ -169,7 +173,8 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
   ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --secret-env DB_PASSWORD=db-password
   ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --env-group shared --env-group prod
   ntzh deployment create api --project=acme --location=bkk-1 --image=ghcr.io/acme/api:v1.0.0 --pull-secret=ghcr
-  ntzh deployment create backoffice --project=acme --location=bkk-1 --image=img:v1 --command /app/backoffice --args serve --args=--port=8080`,
+  ntzh deployment create backoffice --project=acme --location=bkk-1 --image=img:v1 --command /app/backoffice --args serve --args=--port=8080
+  ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --memory-request=512Mi --cpu-request=1`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if image == "" {
@@ -241,6 +246,11 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 			if cmd.Flags().Changed("args") {
 				opts.Args = cmdArgs
 			}
+			res, err := resourceFromFlags(cmd, cpuReq, cpuLim, memReq, memLim, nil)
+			if err != nil {
+				return err
+			}
+			opts.Resources = res
 			id, err := c.CreateDeployment(cmd.Context(), pslug, location, args[0], image, opts)
 			if err != nil {
 				return err
@@ -264,6 +274,7 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "pull secret for a private registry image, in the same location (see 'ntzh pull-secret')")
 	cmd.Flags().StringArrayVar(&command, "command", nil, "override the container command, one element per flag (repeatable, order kept)")
 	cmd.Flags().StringArrayVar(&cmdArgs, "args", nil, "override the container args, one element per flag (repeatable, order kept)")
+	addResourceFlags(cmd, &cpuReq, &cpuLim, &memReq, &memLim)
 	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
 }
@@ -290,6 +301,10 @@ func newDeploymentDeployCmd(g *Globals) *cobra.Command {
 		clearCommand   bool
 		cmdArgs        []string
 		clearArgs      bool
+		cpuReq         string
+		cpuLim         string
+		memReq         string
+		memLim         string
 	)
 	cmd := &cobra.Command{
 		Use:   "deploy <name>",
@@ -299,7 +314,8 @@ container image referenced by --image. The backend pulls the image and
 rolls forward; on success the call returns with no body (exit 0).
 
 Optional --set-env / --remove-env / --secret-env / --env-group / --port /
---protocol / --internal / --min-replica / --max-replica / --logs /
+--protocol / --internal / --min-replica / --max-replica / --cpu-request /
+--cpu-limit / --memory-request / --memory-limit / --logs /
 --log-retention flags patch the deployment in the same revision; omitted
 flags leave the existing value unchanged.
 
@@ -314,6 +330,16 @@ The same key cannot also be set with --set-env.
 element per flag, order kept). --clear-command / --clear-args remove the
 override, so the image default applies. Omit them to keep the current value.
 
+--cpu-request, --cpu-limit, --memory-request and --memory-limit set
+Kubernetes quantity strings (for example 1, 500m, 512Mi, 1Gi). Each value
+must exactly match one of the target cluster's allocatable values, or the
+backend rejects the request (DEPLOYMENT_INVALID_CPU,
+DEPLOYMENT_INVALID_MEMORY or DEPLOYMENT_INVALID_CPU_LIMIT). The CLI reads
+the current resource object and writes a full replacement, so omitted
+resource flags keep their current values. An empty value clears that field
+(memory request 0 or empty is Shared). The current backend stores
+--memory-limit but does not apply a memory limit to the workload.
+
 Use 'ntzh deployment rollback' to revert if needed.
 
 If --location is omitted the CLI resolves it from 'deployment.list'.`,
@@ -326,7 +352,9 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
   ntzh deployment deploy api --project=acme --image=img:v2 --clear-env-groups
   ntzh deployment deploy api --project=acme --image=img:v2 --remove-env STALE_FLAG --port 8080
   ntzh deployment deploy backoffice --project=acme --image=img:v2 --command /app/backoffice --args serve --args=--port=8080
-  ntzh deployment deploy backoffice --project=acme --image=img:v2 --clear-command --clear-args`,
+  ntzh deployment deploy backoffice --project=acme --image=img:v2 --clear-command --clear-args
+  ntzh deployment deploy api --project=acme --image=img:v2 --memory-request=512Mi --cpu-request=1
+  ntzh deployment deploy api --project=acme --image=img:v2 --memory-request=""`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if image == "" {
@@ -420,6 +448,19 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 			case cmd.Flags().Changed("args"):
 				opts.Args = cmdArgs
 			}
+			var currentRes *api.Resource
+			if resourceFlagsChanged(cmd) {
+				d, err := c.GetDeployment(cmd.Context(), pslug, loc, args[0])
+				if err != nil {
+					return err
+				}
+				currentRes = d.Resources
+			}
+			res, err := resourceFromFlags(cmd, cpuReq, cpuLim, memReq, memLim, currentRes)
+			if err != nil {
+				return err
+			}
+			opts.Resources = res
 			if err := c.Deploy(cmd.Context(), pslug, loc, args[0], image, opts); err != nil {
 				return err
 			}
@@ -445,8 +486,52 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 	cmd.Flags().BoolVar(&clearCommand, "clear-command", false, "remove the container command override")
 	cmd.Flags().StringArrayVar(&cmdArgs, "args", nil, "replace the container args, one element per flag (repeatable, order kept)")
 	cmd.Flags().BoolVar(&clearArgs, "clear-args", false, "remove the container args override")
+	addResourceFlags(cmd, &cpuReq, &cpuLim, &memReq, &memLim)
 	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
+}
+
+func addResourceFlags(cmd *cobra.Command, cpuReq, cpuLim, memReq, memLim *string) {
+	cmd.Flags().StringVar(cpuReq, "cpu-request", "", "CPU request (Kubernetes quantity that must match a cluster allocatable value, e.g. 1); on deploy, omit to keep the current value, set an empty value to clear")
+	cmd.Flags().StringVar(cpuLim, "cpu-limit", "", "CPU limit (Kubernetes quantity that must match a cluster allocatable value, e.g. 1); on deploy, omit to keep the current value, set an empty value to clear")
+	cmd.Flags().StringVar(memReq, "memory-request", "", "memory request (Kubernetes quantity that must match a cluster allocatable value, e.g. 512Mi); 0 or empty is Shared; on deploy, omit to keep the current value")
+	cmd.Flags().StringVar(memLim, "memory-limit", "", "memory limit (Kubernetes quantity, e.g. 512Mi); the API stores this value, but the current backend does not apply a memory limit to the workload")
+}
+
+func resourceFlagsChanged(cmd *cobra.Command) bool {
+	for _, name := range []string{"cpu-request", "cpu-limit", "memory-request", "memory-limit"} {
+		if cmd.Flags().Changed(name) {
+			return true
+		}
+	}
+	return false
+}
+
+// resourceFromFlags builds the resource object to send. nil means "no change"
+// (create: backend defaults; deploy: keep current). When any resource flag is
+// set, current is copied and only the changed fields are overlaid, because the
+// backend replaces the whole object.
+func resourceFromFlags(cmd *cobra.Command, cpuReq, cpuLim, memReq, memLim string, current *api.Resource) (*api.Resource, error) {
+	if !resourceFlagsChanged(cmd) {
+		return nil, nil
+	}
+	var r api.Resource
+	if current != nil {
+		r = *current
+	}
+	if cmd.Flags().Changed("cpu-request") {
+		r.Requests.CPU = strings.TrimSpace(cpuReq)
+	}
+	if cmd.Flags().Changed("cpu-limit") {
+		r.Limits.CPU = strings.TrimSpace(cpuLim)
+	}
+	if cmd.Flags().Changed("memory-request") {
+		r.Requests.Memory = strings.TrimSpace(memReq)
+	}
+	if cmd.Flags().Changed("memory-limit") {
+		r.Limits.Memory = strings.TrimSpace(memLim)
+	}
+	return &r, nil
 }
 
 func addLogsFlags(cmd *cobra.Command, logs *bool, retention *string) {

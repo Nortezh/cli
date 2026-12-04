@@ -574,3 +574,62 @@ func TestDeletePullSecret(t *testing.T) {
 		t.Fatalf("body: %v", sent)
 	}
 }
+
+func TestDeployResources(t *testing.T) {
+	res := &Resource{
+		Requests: ResourceValue{CPU: "1", Memory: "512Mi"},
+		Limits:   ResourceValue{CPU: "1", Memory: "1Gi"},
+	}
+	cases := []struct {
+		name string
+		opts DeployOptions
+		want any
+	}{
+		{"set", DeployOptions{Resources: res}, map[string]any{
+			"requests": map[string]any{"cpu": "1", "memory": "512Mi"},
+			"limits":   map[string]any{"cpu": "1", "memory": "1Gi"},
+		}},
+		{"omit", DeployOptions{}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, seen := captureClient(t, "deployment.deploy", `{"ok":true,"result":null}`)
+			if err := c.Deploy(context.Background(), "proj", "bkk-1", "web", "img:1", tc.opts); err != nil {
+				t.Fatalf("Deploy: %v", err)
+			}
+			var sent map[string]any
+			_ = json.Unmarshal([]byte(*seen), &sent)
+			if !reflect.DeepEqual(sent["resource"], tc.want) {
+				t.Fatalf("resource = %#v, want %#v", sent["resource"], tc.want)
+			}
+		})
+	}
+}
+
+func TestCreateDeploymentResources(t *testing.T) {
+	res := &Resource{Requests: ResourceValue{Memory: "512Mi"}}
+	cases := []struct {
+		name string
+		opts CreateDeploymentOptions
+		want any
+	}{
+		{"set", CreateDeploymentOptions{Resources: res}, map[string]any{
+			"requests": map[string]any{"cpu": "", "memory": "512Mi"},
+			"limits":   map[string]any{"cpu": "", "memory": ""},
+		}},
+		{"omit", CreateDeploymentOptions{}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, seen := captureClient(t, "deployment.create", `{"ok":true,"result":{"id":"1"}}`)
+			if _, err := c.CreateDeployment(context.Background(), "acme", "bkk-1", "api", "img:1", tc.opts); err != nil {
+				t.Fatalf("CreateDeployment: %v", err)
+			}
+			var sent map[string]any
+			_ = json.Unmarshal([]byte(*seen), &sent)
+			if !reflect.DeepEqual(sent["resource"], tc.want) {
+				t.Fatalf("resource = %#v, want %#v", sent["resource"], tc.want)
+			}
+		})
+	}
+}
