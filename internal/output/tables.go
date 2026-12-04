@@ -61,6 +61,12 @@ func deploymentDetailRows(d api.DeploymentDetail) [][]string {
 	if d.PullSecret != "" {
 		rows = append(rows, []string{"PULL_SECRET", d.PullSecret})
 	}
+	if len(d.Command) > 0 {
+		rows = append(rows, []string{"COMMAND", strings.Join(d.Command, " ")})
+	}
+	if len(d.Args) > 0 {
+		rows = append(rows, []string{"ARGS", strings.Join(d.Args, " ")})
+	}
 	if len(d.EnvGroups) > 0 {
 		rows = append(rows, []string{"ENV_GROUPS", strings.Join(d.EnvGroups, ", ")})
 	}

@@ -43,6 +43,8 @@ type DeploymentDetail struct {
 	EnvGroups        []string           `json:"envGroups"`
 	SecretEnvs       []SecretEnvBinding `json:"secretEnvs"`
 	PullSecret       string             `json:"pullSecret"`
+	Command          []string           `json:"command"`
+	Args             []string           `json:"args"`
 	Logs             *DeploymentLogs    `json:"logs"`
 	Revision         int                `json:"revision"`
 	LatestDeployedAt time.Time          `json:"latestDeployedAt"`

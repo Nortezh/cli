@@ -162,6 +162,7 @@ ntzh deployment deploy <deployment> \
   [--set-env KEY=VALUE ...] [--remove-env KEY ...] \
   [--secret-env KEY=SECRET ...] [--clear-secret-envs] \
   [--pull-secret <name>] \
+  [--command <elem> ...] [--clear-command] [--args <elem> ...] [--clear-args] \
   [--port <n>] [--protocol <p>] [--internal=<bool>] \
   [--min-replica <n>] [--max-replica <n>] \
   [--logs=<bool>] [--log-retention 7d|30d|90d]
@@ -210,6 +211,20 @@ secret to use for a private image. The pull secret must be in the same
 location as the deployment (see [Pull secrets](#pull-secrets)). On `deploy`,
 `--pull-secret ""` removes it. A `deploy` without the flag keeps the current
 pull secret. `deployment get` shows it in the `PULL_SECRET` row.
+
+`--command` and `--args` on `create` and `deploy` override the container
+command and args. Give one element per flag; the order is kept. Use the `=`
+form for an element that starts with `-`:
+
+```sh
+ntzh deployment deploy backoffice --project=acme --image=img:v2 \
+  --command /app/backoffice --args serve --args=--port=8080
+```
+
+On `deploy`, each flag replaces the whole list. `--clear-command` and
+`--clear-args` remove the override, so the image default applies. A `deploy`
+without these flags keeps the current values. `deployment get` shows them in
+the `COMMAND` and `ARGS` rows.
 
 `ntzh deployment logs` reads only lines written while log history was on.
 Turn it on with `deploy --logs` (or `create --logs`), optionally with
