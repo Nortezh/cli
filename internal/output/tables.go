@@ -52,7 +52,10 @@ func deploymentDetailRows(d api.DeploymentDetail) [][]string {
 		{"IMAGE", d.Image},
 		{"STATUS", d.ActionStatus},
 		{"REPLICAS", fmt.Sprintf("%d-%d", d.MinReplica, d.MaxReplica)},
+		{"CPU", resourceValue(d.Resources, func(r api.Resource) string { return r.Requests.CPU })},
+		{"CPU_LIMIT", resourceValue(d.Resources, func(r api.Resource) string { return r.Limits.CPU })},
 		{"MEMORY", d.Memory()},
+		{"MEMORY_LIMIT", resourceValue(d.Resources, func(r api.Resource) string { return r.Limits.Memory })},
 		{"URL", d.URL},
 		{"LAST_DEPLOYED", last},
 		{"DEPLOYED_BY", d.DeployedByEmail},
@@ -256,6 +259,17 @@ func pullSecretStatusLabel(s api.PullSecretStatus) string {
 	default:
 		return strconv.Itoa(int(s))
 	}
+}
+
+func resourceValue(r *api.Resource, get func(api.Resource) string) string {
+	if r == nil {
+		return "-"
+	}
+	v := get(*r)
+	if v == "" {
+		return "-"
+	}
+	return v
 }
 
 func logsLabel(l *api.DeploymentLogs) string {

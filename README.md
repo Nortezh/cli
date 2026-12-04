@@ -163,6 +163,8 @@ ntzh deployment deploy <deployment> \
   [--secret-env KEY=SECRET ...] [--clear-secret-envs] \
   [--pull-secret <name>] \
   [--command <elem> ...] [--clear-command] [--args <elem> ...] [--clear-args] \
+  [--cpu-request <qty>] [--cpu-limit <qty>] \
+  [--memory-request <qty>] [--memory-limit <qty>] \
   [--port <n>] [--protocol <p>] [--internal=<bool>] \
   [--min-replica <n>] [--max-replica <n>] \
   [--logs=<bool>] [--log-retention 7d|30d|90d]
@@ -225,6 +227,24 @@ On `deploy`, each flag replaces the whole list. `--clear-command` and
 `--clear-args` remove the override, so the image default applies. A `deploy`
 without these flags keeps the current values. `deployment get` shows them in
 the `COMMAND` and `ARGS` rows.
+
+`--cpu-request`, `--cpu-limit`, `--memory-request` and `--memory-limit` set
+CPU and memory on `create` and `deploy`. Values are Kubernetes quantities
+(`1`, `500m`, `512Mi`, `1Gi`) and must exactly match one of the target
+cluster's allocatable values, or the backend returns
+`DEPLOYMENT_INVALID_CPU`, `DEPLOYMENT_INVALID_MEMORY` or
+`DEPLOYMENT_INVALID_CPU_LIMIT`. On `deploy`, omitted resource flags keep
+the current values: the CLI reads the current resource object and writes a
+full replacement. An empty value clears that field. Memory request `0` or
+empty shows as `Shared`. The current backend stores `--memory-limit` but
+does not apply a memory limit to the workload. `deployment get` shows
+`CPU`, `CPU_LIMIT`, `MEMORY` and `MEMORY_LIMIT`.
+
+```sh
+ntzh deployment deploy api --project=acme --image=img:v2 \
+  --memory-request=512Mi --cpu-request=1
+ntzh deployment deploy api --project=acme --image=img:v2 --memory-request=""
+```
 
 `ntzh deployment logs` reads only lines written while log history was on.
 Turn it on with `deploy --logs` (or `create --logs`), optionally with

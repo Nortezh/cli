@@ -42,6 +42,9 @@ type CreateDeploymentOptions struct {
 	Logs       *DeploymentLogs
 	Command    []string
 	Args       []string
+	// Resources is omitted when nil so the backend applies its defaults
+	// (memory request "0" / Shared). A non-nil value is stored as given.
+	Resources *Resource
 }
 
 // CreateDeployment creates a new deployment (revision 1) and returns its id.
@@ -66,6 +69,7 @@ func (c *Client) CreateDeployment(ctx context.Context, project, location, name, 
 		Logs       *DeploymentLogs   `json:"logs"`
 		Command    []string          `json:"command"`
 		Args       []string          `json:"args"`
+		Resources  *Resource         `json:"resource"`
 	}{
 		Project:    project,
 		Location:   location,
@@ -85,6 +89,7 @@ func (c *Client) CreateDeployment(ctx context.Context, project, location, name, 
 		Logs:       opts.Logs,
 		Command:    opts.Command,
 		Args:       opts.Args,
+		Resources:  opts.Resources,
 	}
 	var out struct {
 		ID string `json:"id"`
@@ -120,6 +125,9 @@ func (c *Client) GetDeployment(ctx context.Context, project, location, name stri
 // slice clears them. SecretID is the secret id, not its name.
 //
 // Command and Args use the same replace semantics.
+//
+// Resources is nil when omitted (keep the current object). A non-nil value
+// replaces the whole resource object; the backend does not merge fields.
 type DeployOptions struct {
 	MinReplica *int
 	MaxReplica *int
@@ -134,6 +142,7 @@ type DeployOptions struct {
 	Logs       *DeploymentLogs
 	Command    []string
 	Args       []string
+	Resources  *Resource
 }
 
 // Deploy creates a new revision of an existing deployment with the given image.
@@ -158,6 +167,7 @@ func (c *Client) Deploy(ctx context.Context, project, location, name, image stri
 		Logs       *DeploymentLogs   `json:"logs"`
 		Command    []string          `json:"command"`
 		Args       []string          `json:"args"`
+		Resources  *Resource         `json:"resource"`
 	}{
 		Project:    project,
 		Location:   location,
@@ -176,6 +186,7 @@ func (c *Client) Deploy(ctx context.Context, project, location, name, image stri
 		Logs:       opts.Logs,
 		Command:    opts.Command,
 		Args:       opts.Args,
+		Resources:  opts.Resources,
 	}
 	return c.Invoke(ctx, "deployment.deploy", body, nil)
 }

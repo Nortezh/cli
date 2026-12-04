@@ -102,12 +102,16 @@ A private image (for example `ghcr.io/<org>/<private-repo>`) needs a pull secret
 
 `create` and `deploy` take `--command` and `--args`: one element per flag, order kept (e.g. `--command /app/backoffice --args serve --args=--port=8080`). Use `=` for an element that starts with `-`. On `deploy` each flag replaces the whole list; `--clear-command` / `--clear-args` remove the override. Omit them to keep the current values. `deployment get` shows `COMMAND` / `ARGS` rows.
 
+### CPU and memory — `--cpu-request`, `--cpu-limit`, `--memory-request`, `--memory-limit`
+
+`create` and `deploy` take these flags with Kubernetes quantities (`1`, `500m`, `512Mi`, `1Gi`). The value must exactly match a cluster allocatable value, or the backend returns `DEPLOYMENT_INVALID_CPU` / `DEPLOYMENT_INVALID_MEMORY` / `DEPLOYMENT_INVALID_CPU_LIMIT`. On `deploy`, omitted flags keep the current values (the CLI reads the current object and writes a full replacement). An empty value clears that field. Memory request `0` or empty is `Shared`. The current backend stores `--memory-limit` but does not apply a memory limit to the workload. `deployment get` shows `CPU`, `CPU_LIMIT`, `MEMORY`, `MEMORY_LIMIT`.
+
 ### `create` vs `deploy` — flag names differ ⚠️
 
 - **`create`** (new deployment): requires `--image` **and** `--location`. Env flag is **`--env KEY=VALUE`** (repeatable). Has `--type WebService|Worker|CronJob|InternalTCPService` (default WebService) and `--schedule "<cron>"` (required for `CronJob`).
 - **`deploy`** (new revision of existing): requires `--image`; `--location` auto-resolves. Env flags are **`--set-env` / `--remove-env`** (NOT `--env`).
 
-`create` has no `--set-env`; `deploy` has no `--env`/`--type`/`--schedule`. Both share `--port`, `--protocol`, `--internal`, `--min-replica`, `--max-replica`, `--pull-secret`, `--command`, `--args`.
+`create` has no `--set-env`; `deploy` has no `--env`/`--type`/`--schedule`. Both share `--port`, `--protocol`, `--internal`, `--min-replica`, `--max-replica`, `--pull-secret`, `--command`, `--args`, `--cpu-request`, `--cpu-limit`, `--memory-request`, `--memory-limit`.
 
 ```sh
 ntzh deployment create api     --project=<p> --location=<l> --image=img:v1 --port=8080 --min-replica=1 --max-replica=3

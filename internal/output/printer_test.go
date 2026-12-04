@@ -222,3 +222,39 @@ func TestPrinter_TOON_Logs_Empty(t *testing.T) {
 		t.Fatalf("expected definitive empty state, got: %q", got)
 	}
 }
+
+func TestPrinter_Table_DeploymentDetail_Resources(t *testing.T) {
+	var buf bytes.Buffer
+	p, _ := NewPrinter("table", &buf)
+	d := api.DeploymentDetail{
+		Name: "web",
+		Resources: &api.Resource{
+			Requests: api.ResourceValue{CPU: "1", Memory: "512Mi"},
+			Limits:   api.ResourceValue{CPU: "1", Memory: "1Gi"},
+		},
+	}
+	if err := p.Print(d); err != nil {
+		t.Fatalf("Print: %v", err)
+	}
+	out := buf.String()
+	for _, want := range []string{"CPU", "CPU_LIMIT", "MEMORY", "512Mi", "MEMORY_LIMIT", "1Gi"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in: %s", want, out)
+		}
+	}
+}
+
+func TestPrinter_TOON_DeploymentDetail_SharedMemory(t *testing.T) {
+	var buf bytes.Buffer
+	p, _ := NewPrinter("toon", &buf)
+	if err := p.Print(api.DeploymentDetail{Name: "web"}); err != nil {
+		t.Fatalf("Print: %v", err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "memory: Shared") {
+		t.Fatalf("missing shared memory, got: %s", out)
+	}
+	if !strings.Contains(out, "cpu: -") || !strings.Contains(out, "cpu_limit: -") {
+		t.Fatalf("missing dash CPU fields, got: %s", out)
+	}
+}
