@@ -164,6 +164,28 @@ func TestInvoke_DebugRedactsPassword(t *testing.T) {
 	}
 }
 
+func TestInvoke_DebugRedactsSecretValue(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"items":[{"type":"TXT","value":"dns-record"}]}}`))
+	}))
+	defer srv.Close()
+
+	var buf bytes.Buffer
+	c := newClient(t, srv)
+	c.Debug = true
+	c.DebugWriter = &buf
+	_ = c.Invoke(context.Background(), "secret.create", map[string]string{"name": "db", "value": "s3cret"}, nil)
+	if strings.Contains(buf.String(), "s3cret") || !strings.Contains(buf.String(), `"name":"db"`) {
+		t.Fatalf("secret.create debug log: %s", buf.String())
+	}
+
+	buf.Reset()
+	_ = c.Invoke(context.Background(), "domain.get", nil, nil)
+	if !strings.Contains(buf.String(), "dns-record") {
+		t.Fatalf("domain value should stay visible: %s", buf.String())
+	}
+}
+
 func TestInvoke_ContextCancelled(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// hang briefly so context cancel wins
