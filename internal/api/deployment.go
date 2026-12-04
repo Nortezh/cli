@@ -40,6 +40,8 @@ type CreateDeploymentOptions struct {
 	Schedule   *string
 	PullSecret *string
 	Logs       *DeploymentLogs
+	Command    []string
+	Args       []string
 }
 
 // CreateDeployment creates a new deployment (revision 1) and returns its id.
@@ -62,6 +64,8 @@ func (c *Client) CreateDeployment(ctx context.Context, project, location, name, 
 		Schedule   *string           `json:"schedule"`
 		PullSecret *string           `json:"pullSecret"`
 		Logs       *DeploymentLogs   `json:"logs"`
+		Command    []string          `json:"command"`
+		Args       []string          `json:"args"`
 	}{
 		Project:    project,
 		Location:   location,
@@ -79,6 +83,8 @@ func (c *Client) CreateDeployment(ctx context.Context, project, location, name, 
 		Schedule:   opts.Schedule,
 		PullSecret: opts.PullSecret,
 		Logs:       opts.Logs,
+		Command:    opts.Command,
+		Args:       opts.Args,
 	}
 	var out struct {
 		ID string `json:"id"`
@@ -112,6 +118,8 @@ func (c *Client) GetDeployment(ctx context.Context, project, location, name stri
 // SecretEnvs uses the same replace semantics: nil leaves the current secret
 // bindings unchanged, a non-nil slice replaces them, and an empty non-nil
 // slice clears them. SecretID is the secret id, not its name.
+//
+// Command and Args use the same replace semantics.
 type DeployOptions struct {
 	MinReplica *int
 	MaxReplica *int
@@ -124,6 +132,8 @@ type DeployOptions struct {
 	SecretEnvs []SecretEnv
 	PullSecret *string
 	Logs       *DeploymentLogs
+	Command    []string
+	Args       []string
 }
 
 // Deploy creates a new revision of an existing deployment with the given image.
@@ -146,6 +156,8 @@ func (c *Client) Deploy(ctx context.Context, project, location, name, image stri
 		SecretEnvs []SecretEnv       `json:"secretEnvs"`
 		PullSecret *string           `json:"pullSecret"`
 		Logs       *DeploymentLogs   `json:"logs"`
+		Command    []string          `json:"command"`
+		Args       []string          `json:"args"`
 	}{
 		Project:    project,
 		Location:   location,
@@ -162,6 +174,8 @@ func (c *Client) Deploy(ctx context.Context, project, location, name, image stri
 		SecretEnvs: opts.SecretEnvs,
 		PullSecret: opts.PullSecret,
 		Logs:       opts.Logs,
+		Command:    opts.Command,
+		Args:       opts.Args,
 	}
 	return c.Invoke(ctx, "deployment.deploy", body, nil)
 }

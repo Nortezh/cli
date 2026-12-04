@@ -148,6 +148,8 @@ func newDeploymentCreateCmd(g *Globals) *cobra.Command {
 		pullSecret string
 		logs       bool
 		logRetain  string
+		command    []string
+		cmdArgs    []string
 	)
 	cmd := &cobra.Command{
 		Use:   "create <name>",
@@ -166,7 +168,8 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
   ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --env DB_URL=postgres://... --env DEBUG=true
   ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --secret-env DB_PASSWORD=db-password
   ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --env-group shared --env-group prod
-  ntzh deployment create api --project=acme --location=bkk-1 --image=ghcr.io/acme/api:v1.0.0 --pull-secret=ghcr`,
+  ntzh deployment create api --project=acme --location=bkk-1 --image=ghcr.io/acme/api:v1.0.0 --pull-secret=ghcr
+  ntzh deployment create backoffice --project=acme --location=bkk-1 --image=img:v1 --command /app/backoffice --args serve --args=--port=8080`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if image == "" {
@@ -232,6 +235,12 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 			if opts.Logs, err = logsSetting(cmd, logs, logRetain); err != nil {
 				return err
 			}
+			if cmd.Flags().Changed("command") {
+				opts.Command = command
+			}
+			if cmd.Flags().Changed("args") {
+				opts.Args = cmdArgs
+			}
 			id, err := c.CreateDeployment(cmd.Context(), pslug, location, args[0], image, opts)
 			if err != nil {
 				return err
@@ -253,6 +262,8 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 	cmd.Flags().IntVar(&maxReplica, "max-replica", 0, "maximum replica count")
 	cmd.Flags().StringVar(&schedule, "schedule", "", "cron schedule (required for --type=CronJob)")
 	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "pull secret for a private registry image, in the same location (see 'ntzh pull-secret')")
+	cmd.Flags().StringArrayVar(&command, "command", nil, "override the container command, one element per flag (repeatable, order kept)")
+	cmd.Flags().StringArrayVar(&cmdArgs, "args", nil, "override the container args, one element per flag (repeatable, order kept)")
 	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
 }
@@ -275,6 +286,10 @@ func newDeploymentDeployCmd(g *Globals) *cobra.Command {
 		pullSecret     string
 		logs           bool
 		logRetain      string
+		command        []string
+		clearCommand   bool
+		cmdArgs        []string
+		clearArgs      bool
 	)
 	cmd := &cobra.Command{
 		Use:   "deploy <name>",
@@ -295,6 +310,10 @@ The same key cannot also be set with --set-env.
 --env-group replaces the linked project env groups (repeatable);
 --clear-env-groups unlinks all of them. Omit both to keep the current set.
 
+--command / --args replace the container command / args (repeatable, one
+element per flag, order kept). --clear-command / --clear-args remove the
+override, so the image default applies. Omit them to keep the current value.
+
 Use 'ntzh deployment rollback' to revert if needed.
 
 If --location is omitted the CLI resolves it from 'deployment.list'.`,
@@ -305,7 +324,9 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
   ntzh deployment deploy api --project=acme --image=img:v2 --clear-secret-envs
   ntzh deployment deploy api --project=acme --image=img:v2 --env-group shared --env-group prod
   ntzh deployment deploy api --project=acme --image=img:v2 --clear-env-groups
-  ntzh deployment deploy api --project=acme --image=img:v2 --remove-env STALE_FLAG --port 8080`,
+  ntzh deployment deploy api --project=acme --image=img:v2 --remove-env STALE_FLAG --port 8080
+  ntzh deployment deploy backoffice --project=acme --image=img:v2 --command /app/backoffice --args serve --args=--port=8080
+  ntzh deployment deploy backoffice --project=acme --image=img:v2 --clear-command --clear-args`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if image == "" {
@@ -316,6 +337,12 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 			}
 			if clearSecrets && cmd.Flags().Changed("secret-env") {
 				return fmt.Errorf("--clear-secret-envs cannot be combined with --secret-env")
+			}
+			if clearCommand && cmd.Flags().Changed("command") {
+				return fmt.Errorf("--clear-command cannot be combined with --command")
+			}
+			if clearArgs && cmd.Flags().Changed("args") {
+				return fmt.Errorf("--clear-args cannot be combined with --args")
 			}
 			addEnv, err := parseSetEnv(setEnv)
 			if err != nil {
@@ -381,6 +408,18 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 			if opts.Logs, err = logsSetting(cmd, logs, logRetain); err != nil {
 				return err
 			}
+			switch {
+			case clearCommand:
+				opts.Command = []string{}
+			case cmd.Flags().Changed("command"):
+				opts.Command = command
+			}
+			switch {
+			case clearArgs:
+				opts.Args = []string{}
+			case cmd.Flags().Changed("args"):
+				opts.Args = cmdArgs
+			}
 			if err := c.Deploy(cmd.Context(), pslug, loc, args[0], image, opts); err != nil {
 				return err
 			}
@@ -402,6 +441,10 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 	cmd.Flags().IntVar(&minReplica, "min-replica", 0, "minimum replica count")
 	cmd.Flags().IntVar(&maxReplica, "max-replica", 0, "maximum replica count")
 	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "pull secret for a private registry image, in the same location (\"\" removes it)")
+	cmd.Flags().StringArrayVar(&command, "command", nil, "replace the container command, one element per flag (repeatable, order kept)")
+	cmd.Flags().BoolVar(&clearCommand, "clear-command", false, "remove the container command override")
+	cmd.Flags().StringArrayVar(&cmdArgs, "args", nil, "replace the container args, one element per flag (repeatable, order kept)")
+	cmd.Flags().BoolVar(&clearArgs, "clear-args", false, "remove the container args override")
 	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
 }
