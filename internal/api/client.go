@@ -135,14 +135,19 @@ func (c *Client) debugResp(r *http.Response, method string, body []byte) {
 	fmt.Fprintf(w, "[ntzh]    body: %s\n", truncate(redactBody(method, body), debugBodyLimit))
 }
 
-// redactBody replaces the value of every JSON "password" key, at any depth,
-// and of every "value" key on secret.* methods, so credentials and secret
-// values never reach the debug log. "value" is not redacted elsewhere because
-// it is also a plain DNS record field. Non-JSON is unchanged.
+var debugRedactKeys = map[string][]string{
+	"":        {"password"},
+	"secret.": {"value"},
+}
+
 func redactBody(method string, b []byte) []byte {
-	keys := map[string]bool{"password": true}
-	if strings.HasPrefix(method, "secret.") {
-		keys["value"] = true
+	keys := map[string]bool{}
+	for prefix, names := range debugRedactKeys {
+		if strings.HasPrefix(method, prefix) {
+			for _, k := range names {
+				keys[k] = true
+			}
+		}
 	}
 	var v any
 	if json.Unmarshal(b, &v) != nil || !redact(v, keys) {

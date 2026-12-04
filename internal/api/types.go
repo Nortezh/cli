@@ -185,15 +185,20 @@ type SecretEnvBinding struct {
 	State      string `json:"state"`
 }
 
-// PullSecret is one row in pullsecret.list. Status is 1 (pending) or
-// 2 (success). The registry credentials are not included.
+type PullSecretStatus int
+
+const (
+	PullSecretPending PullSecretStatus = 1
+	PullSecretSuccess PullSecretStatus = 2
+)
+
 type PullSecret struct {
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	Status         int       `json:"status"`
-	Location       string    `json:"location"`
-	CreatedAt      time.Time `json:"createdAt"`
-	CreatedByEmail string    `json:"createdByEmail"`
+	ID             string           `json:"id"`
+	Name           string           `json:"name"`
+	Status         PullSecretStatus `json:"status"`
+	Location       string           `json:"location"`
+	CreatedAt      time.Time        `json:"createdAt"`
+	CreatedByEmail string           `json:"createdByEmail"`
 }
 
 // PullSecretDetail mirrors pullsecret.get. The backend also sends the

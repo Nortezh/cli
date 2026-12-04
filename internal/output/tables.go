@@ -241,15 +241,14 @@ func pullSecretDetailRows(s api.PullSecretDetail) [][]string {
 	}
 }
 
-// pullSecretStatusLabel follows the backend ActionStatus enum: 1 pending, 2 success.
-func pullSecretStatusLabel(s int) string {
+func pullSecretStatusLabel(s api.PullSecretStatus) string {
 	switch s {
-	case 1:
+	case api.PullSecretPending:
 		return "pending"
-	case 2:
+	case api.PullSecretSuccess:
 		return "success"
 	default:
-		return strconv.Itoa(s)
+		return strconv.Itoa(int(s))
 	}
 }
 

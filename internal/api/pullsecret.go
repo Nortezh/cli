@@ -15,8 +15,6 @@ func (c *Client) ListPullSecrets(ctx context.Context, project string) ([]PullSec
 	return out.Items, nil
 }
 
-// GetPullSecret calls pullsecret.get. The backend also returns the password;
-// PullSecretDetail has no field for it, so it is dropped on decode.
 func (c *Client) GetPullSecret(ctx context.Context, project, name string) (*PullSecretDetail, error) {
 	body := struct {
 		Project string `json:"project"`
@@ -29,7 +27,6 @@ func (c *Client) GetPullSecret(ctx context.Context, project, name string) (*Pull
 	return &out, nil
 }
 
-// CreatePullSecretParams is the pullsecret.create body without the project.
 type CreatePullSecretParams struct {
 	Location  string `json:"location"`
 	Name      string `json:"name"`
@@ -38,7 +35,6 @@ type CreatePullSecretParams struct {
 	Password  string `json:"password"`
 }
 
-// CreatePullSecret calls pullsecret.create and returns the new id.
 func (c *Client) CreatePullSecret(ctx context.Context, project string, p CreatePullSecretParams) (string, error) {
 	body := struct {
 		Project string `json:"project"`
