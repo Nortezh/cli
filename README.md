@@ -205,11 +205,11 @@ removes them all. Omit both to keep the current bindings. The same key cannot
 also be a plain env value. `deployment get` shows the secret name and state
 (`secret_env.KEY`), never the secret value.
 
-`--pull-secret <name>` (on `create` and `deploy`) lets Nortezh pull the image
-from a private registry with a pull secret from the same location (see
-[Pull secrets](#pull-secrets)). On `deploy`, `--pull-secret ""` removes it and
-omitting the flag keeps the current one. `deployment get` shows it as
-`PULL_SECRET`.
+`--pull-secret <name>` on `create` and `deploy` tells Nortezh which pull
+secret to use for a private image. The pull secret must be in the same
+location as the deployment (see [Pull secrets](#pull-secrets)). On `deploy`,
+`--pull-secret ""` removes it. A `deploy` without the flag keeps the current
+pull secret. `deployment get` shows it in the `PULL_SECRET` row.
 
 `ntzh deployment logs` reads only lines written while log history was on.
 Turn it on with `deploy --logs` (or `create --logs`), optionally with
@@ -229,31 +229,57 @@ Prefer `--value=$TOKEN` so it stays out of shell history.
 
 ### Pull secrets
 
-Registry credentials for private images, scoped to a project and a location.
+A pull secret holds the registry credentials that Nortezh uses to pull a
+private image. Each pull secret belongs to one project and one location.
 
 ```sh
 ntzh pull-secret list --project=<project>
 ntzh pull-secret get <name> --project=<project>
 ntzh pull-secret create <name> --project=<project> --location=<location> \
-  --registry=<server-url> --username=<user> \
-  (--password-stdin | --password=<token> | env NTZH_REGISTRY_PASSWORD)
+  --registry=<server-url> --username=<user> --password-stdin
 ntzh pull-secret delete <name> --project=<project> [--location=<location>]
 ```
 
-The password is never printed: not by `create`, `get`, `--output=json`, or
-`--debug` (request and response `password` fields are redacted). Prefer
-`--password-stdin` or `NTZH_REGISTRY_PASSWORD` so the token stays out of shell
-history. `delete` resolves `--location` from `pull-secret list` if omitted.
+`create` reads the password from the first of these:
 
-#### Example: private GHCR image
+1. `--password-stdin`: the password on stdin.
+2. `--password`: the password as a flag value. This puts the password in your
+   shell history and the process list, so use it only for tests.
+3. `NTZH_REGISTRY_PASSWORD`: the password in an env var.
+
+ntzh never prints the password. `create` prints the name, id, location and
+registry. `get` prints the server URL and username, also with
+`--output=json`. `--debug` replaces every `password` field with `[REDACTED]`.
+
+`delete` without `--location` finds the location with `pull-secret list`.
+
+#### Example: deploy a private GHCR image
+
+Keep the token in an env var, for example a CI secret. Do not type it in the
+command.
 
 ```sh
-echo "$GHCR_TOKEN" | ntzh pull-secret create ghcr \
+# Create the pull secret once per project and location.
+printf '%s' "$GHCR_TOKEN" | ntzh pull-secret create ghcr \
   --project=acme --location=bkk-1 \
   --registry=ghcr.io --username=acme-bot --password-stdin
 
-ntzh deployment deploy api --project=acme --location=bkk-1 \
+# Or read the password from the env var.
+NTZH_REGISTRY_PASSWORD="$GHCR_TOKEN" ntzh pull-secret create ghcr \
+  --project=acme --location=bkk-1 \
+  --registry=ghcr.io --username=acme-bot
+
+# Use it on a new deployment, or on the next revision of an existing one.
+ntzh deployment create api --project=acme --location=bkk-1 \
+  --image=ghcr.io/acme/api:v1.0.0 --pull-secret=ghcr
+ntzh deployment deploy api --project=acme \
   --image=ghcr.io/acme/api:v1.2.3 --pull-secret=ghcr
+
+# Later deploys keep the pull secret. Remove it with an empty value.
+ntzh deployment deploy api --project=acme \
+  --image=ghcr.io/acme/api:v1.2.4 --pull-secret=""
+
+ntzh pull-secret delete ghcr --project=acme
 ```
 
 ### Domains
@@ -293,12 +319,13 @@ deployment when omitted.
 
 ### Environment variables
 
-| Variable          | Purpose                                                  |
-| ----------------- | -------------------------------------------------------- |
-| `NTZH_SERVER`     | Override the API server URL                              |
-| `NTZH_PROJECT`    | Default `--project` for project-scoped commands          |
-| `NTZH_LOCATION`   | Default `--location`, skips the `deployment.list` lookup |
-| `NTZH_CONFIG_DIR` | Override `~/.config/ntzh`                                |
+| Variable                 | Purpose                                                  |
+| ------------------------ | -------------------------------------------------------- |
+| `NTZH_SERVER`            | Override the API server URL                              |
+| `NTZH_PROJECT`           | Default `--project` for project-scoped commands          |
+| `NTZH_LOCATION`          | Default `--location`, skips the `deployment.list` lookup |
+| `NTZH_CONFIG_DIR`        | Override `~/.config/ntzh`                                |
+| `NTZH_REGISTRY_PASSWORD` | Registry password for `pull-secret create`               |
 
 ### Precedence
 
@@ -313,7 +340,7 @@ flag  >  env var  >  config file  >  default
 | `--output=toon`  | Default: compact, agent-friendly output (lists end with a `count:` line)       |
 | `--output=json`  | Emit raw structured responses (parse with `jq`)                                |
 | `--output=table` | Aligned human-readable columns                                                 |
-| `--debug`        | Log HTTP request/response to stderr (Authorization header is redacted)         |
+| `--debug`        | Log HTTP request/response to stderr, without the Authorization header, passwords or secret values |
 
 ```sh
 # GitHub Actions example

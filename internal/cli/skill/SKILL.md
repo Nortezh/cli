@@ -14,11 +14,11 @@ Available on every command:
 - `--project <name|slug>` — project, required for all project-scoped commands (or `NTZH_PROJECT`).
 - `--server <url>` — API server (or `NTZH_SERVER`; else config file).
 - `--output toon|table|json` — `toon` (default, compact/agent-friendly), `table` (aligned columns), or `json` (raw structured). Lists end with a `count:` line; empty lists print `<resource>: 0 found`.
-- `--debug` — log HTTP request/response to stderr (Authorization redacted).
+- `--debug` — log HTTP request/response to stderr. It hides the Authorization header, every `password` field, and secret values.
 
 Output & errors go to **stdout**. On failure the process exits non-zero and prints a structured `error:` line (plus a `help:` line with the fix when known) to stdout — read it instead of stderr.
 
-Env vars: `NTZH_SERVER`, `NTZH_PROJECT`, `NTZH_LOCATION` (skips location lookup), `NTZH_CONFIG_DIR`. Precedence: **flag > env > config file > default**.
+Env vars: `NTZH_SERVER`, `NTZH_PROJECT`, `NTZH_LOCATION` (skips location lookup), `NTZH_CONFIG_DIR`, `NTZH_REGISTRY_PASSWORD` (password for `pull-secret create`). Precedence: **flag > env > config file > default**.
 
 ## Discover before you act — don't invent identifiers
 
@@ -94,16 +94,9 @@ ntzh deployment deploy api --project=<p> --image=img:v2 \
 
 ### Private registry images — `--pull-secret`
 
-If the image is in a private registry (e.g. `ghcr.io/<org>/<private-repo>`), attach a pull secret from the **same location** with `--pull-secret <name>` on `create` or `deploy`. On `deploy`, `--pull-secret ""` removes it; omit the flag to keep the current one. `deployment get` shows it as `PULL_SECRET`. Check what exists first with `ntzh pull-secret list --project=<p>`.
+A private image (for example `ghcr.io/<org>/<private-repo>`) needs a pull secret in the **same location** as the deployment. Pass `--pull-secret <name>` on `create` or `deploy`. A `deploy` without the flag keeps the current pull secret. `--pull-secret ""` removes it. `deployment get` shows it in the `PULL_SECRET` row. See [Pull secrets](#pull-secrets) to find or create one.
 
-Create one only if the user asks and gives the credentials. Never echo, log, or put the token inline in a command you show; read it from an env var:
-
-```sh
-echo "$GHCR_TOKEN" | ntzh pull-secret create ghcr --project=<p> --location=<l> --registry=ghcr.io --username=<user> --password-stdin
-ntzh pull-secret delete ghcr --project=<p>     # --location auto-resolves
-```
-
-`DEPLOYMENT_INVALID_PULL_SECRET` means no pull secret with that name exists in the deployment's location.
+`DEPLOYMENT_INVALID_PULL_SECRET` means that no pull secret with that name exists in the deployment's location.
 
 ### `create` vs `deploy` — flag names differ ⚠️
 
@@ -127,6 +120,26 @@ ntzh deployment create nightly --project=<p> --location=<l> --image=img:v1 --typ
 `--query` keeps lines that contain every word. `--level` takes fatal, error, warn, info, debug, trace or none. If the output prints a `--cursor=...` hint, run the command again with the same filters plus that cursor to get older lines.
 
 The backend stores lines only while log history is on. Turn it on with `deploy --logs`, and add `--log-retention 7d|30d|90d` to choose how long it keeps them. `--logs` alone resets retention to 7d. The error `DEPLOYMENT_LOGS_NOT_SUPPORTED` means the location lacks the logs-v2 feature.
+
+## Pull secrets
+
+A pull secret holds registry credentials for private images. It belongs to one project and one location.
+
+```sh
+ntzh pull-secret list --project=<p>                      # name, location, status
+ntzh pull-secret get <name> --project=<p>                # server URL and username, never the password
+printf '%s' "$REGISTRY_TOKEN" | ntzh pull-secret create <name> --project=<p> --location=<l> \
+  --registry=ghcr.io --username=<user> --password-stdin
+ntzh pull-secret delete <name> --project=<p>             # --location optional, the CLI finds it
+```
+
+`create` requires `--location` (or `NTZH_LOCATION`), `--registry`, `--username` and a password. It reads the password from the first of `--password-stdin`, `--password` and `NTZH_REGISTRY_PASSWORD`.
+
+Rules for agents:
+
+- Check `pull-secret list` first. Reuse a pull secret that exists in the deployment's location.
+- Create one only when the user asks and the token is already in an env var. Pass it with `--password-stdin` or `NTZH_REGISTRY_PASSWORD="$VAR"`.
+- Never put a token value in a command, never use `--password` with a literal value, and never echo, print or log a token.
 
 ## Domains
 
