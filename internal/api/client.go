@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/nortezh/cli/internal/auth"
 )
@@ -61,7 +62,7 @@ func (c *Client) Invoke(ctx context.Context, method string, body, out any) error
 		c.Creds.Apply(req)
 	}
 
-	c.debugReq(req, reqBody)
+	c.debugReq(req, method, reqBody)
 
 	httpc := c.HTTPClient
 	if httpc == nil {
@@ -77,7 +78,7 @@ func (c *Client) Invoke(ctx context.Context, method string, body, out any) error
 	if err != nil {
 		return err
 	}
-	c.debugResp(resp, respBody)
+	c.debugResp(resp, method, respBody)
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return &Error{Code: "http_error", HTTPStatus: resp.StatusCode, Message: string(truncate(respBody, debugBodyLimit))}
@@ -109,7 +110,7 @@ func (c *Client) writer() io.Writer {
 	return os.Stderr
 }
 
-func (c *Client) debugReq(r *http.Request, body []byte) {
+func (c *Client) debugReq(r *http.Request, method string, body []byte) {
 	if !c.Debug {
 		return
 	}
@@ -122,16 +123,63 @@ func (c *Client) debugReq(r *http.Request, body []byte) {
 		}
 		fmt.Fprintf(w, "[ntzh]    %s: %s\n", k, val)
 	}
-	fmt.Fprintf(w, "[ntzh]    body: %s\n", truncate(body, debugBodyLimit))
+	fmt.Fprintf(w, "[ntzh]    body: %s\n", truncate(redactBody(method, body), debugBodyLimit))
 }
 
-func (c *Client) debugResp(r *http.Response, body []byte) {
+func (c *Client) debugResp(r *http.Response, method string, body []byte) {
 	if !c.Debug {
 		return
 	}
 	w := c.writer()
 	fmt.Fprintf(w, "[ntzh] <- %d %s\n", r.StatusCode, r.Status)
-	fmt.Fprintf(w, "[ntzh]    body: %s\n", truncate(body, debugBodyLimit))
+	fmt.Fprintf(w, "[ntzh]    body: %s\n", truncate(redactBody(method, body), debugBodyLimit))
+}
+
+var debugRedactKeys = map[string][]string{
+	"":        {"password"},
+	"secret.": {"value"},
+}
+
+func redactBody(method string, b []byte) []byte {
+	keys := map[string]bool{}
+	for prefix, names := range debugRedactKeys {
+		if strings.HasPrefix(method, prefix) {
+			for _, k := range names {
+				keys[k] = true
+			}
+		}
+	}
+	var v any
+	if json.Unmarshal(b, &v) != nil || !redact(v, keys) {
+		return b
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		return b
+	}
+	return out
+}
+
+func redact(v any, keys map[string]bool) bool {
+	changed := false
+	switch t := v.(type) {
+	case map[string]any:
+		for k, val := range t {
+			if keys[k] {
+				t[k] = "[REDACTED]"
+				changed = true
+			} else if redact(val, keys) {
+				changed = true
+			}
+		}
+	case []any:
+		for _, val := range t {
+			if redact(val, keys) {
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 func truncate(b []byte, n int) []byte {

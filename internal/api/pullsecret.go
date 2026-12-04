@@ -4,13 +4,12 @@ import "context"
 
 func (c *Client) ListPullSecrets(ctx context.Context, project string) ([]PullSecret, error) {
 	body := struct {
-		Project  string   `json:"project"`
-		Paginate paginate `json:"paginate"`
-	}{project, paginate{Page: 1, PerPage: 200}}
+		Project string `json:"project"`
+	}{project}
 	var out struct {
 		Items []PullSecret `json:"items"`
 	}
-	if err := c.Invoke(ctx, "pullSecret.list", body, &out); err != nil {
+	if err := c.Invoke(ctx, "pullsecret.list", body, &out); err != nil {
 		return nil, err
 	}
 	return out.Items, nil
@@ -22,27 +21,39 @@ func (c *Client) GetPullSecret(ctx context.Context, project, name string) (*Pull
 		Name    string `json:"name"`
 	}{project, name}
 	var out PullSecretDetail
-	if err := c.Invoke(ctx, "pullSecret.get", body, &out); err != nil {
+	if err := c.Invoke(ctx, "pullsecret.get", body, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
-func (c *Client) CreatePullSecret(ctx context.Context, project, name, registry, username, password string) error {
-	body := struct {
-		Project  string `json:"project"`
-		Name     string `json:"name"`
-		Registry string `json:"registry"`
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}{project, name, registry, username, password}
-	return c.Invoke(ctx, "pullSecret.create", body, nil)
+type CreatePullSecretParams struct {
+	Location  string `json:"location"`
+	Name      string `json:"name"`
+	ServerURL string `json:"serverUrl"`
+	Username  string `json:"username"`
+	Password  string `json:"password"`
 }
 
-func (c *Client) DeletePullSecret(ctx context.Context, project, name string) error {
+func (c *Client) CreatePullSecret(ctx context.Context, project string, p CreatePullSecretParams) (string, error) {
 	body := struct {
 		Project string `json:"project"`
-		Name    string `json:"name"`
-	}{project, name}
-	return c.Invoke(ctx, "pullSecret.delete", body, nil)
+		CreatePullSecretParams
+	}{project, p}
+	var out struct {
+		ID string `json:"id"`
+	}
+	if err := c.Invoke(ctx, "pullsecret.create", body, &out); err != nil {
+		return "", err
+	}
+	return out.ID, nil
+}
+
+func (c *Client) DeletePullSecret(ctx context.Context, project, location, name string) error {
+	body := struct {
+		Project  string `json:"project"`
+		Location string `json:"location"`
+		Name     string `json:"name"`
+	}{project, location, name}
+	return c.Invoke(ctx, "pullsecret.delete", body, nil)
 }

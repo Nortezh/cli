@@ -14,11 +14,11 @@ Available on every command:
 - `--project <name|slug>` — project, required for all project-scoped commands (or `NTZH_PROJECT`).
 - `--server <url>` — API server (or `NTZH_SERVER`; else config file).
 - `--output toon|table|json` — `toon` (default, compact/agent-friendly), `table` (aligned columns), or `json` (raw structured). Lists end with a `count:` line; empty lists print `<resource>: 0 found`.
-- `--debug` — log HTTP request/response to stderr (Authorization redacted).
+- `--debug` — log HTTP request/response to stderr. It hides the Authorization header, every `password` field, and secret values.
 
 Output & errors go to **stdout**. On failure the process exits non-zero and prints a structured `error:` line (plus a `help:` line with the fix when known) to stdout — read it instead of stderr.
 
-Env vars: `NTZH_SERVER`, `NTZH_PROJECT`, `NTZH_LOCATION` (skips location lookup), `NTZH_CONFIG_DIR`. Precedence: **flag > env > config file > default**.
+Env vars: `NTZH_SERVER`, `NTZH_PROJECT`, `NTZH_LOCATION` (skips location lookup), `NTZH_CONFIG_DIR`, `NTZH_REGISTRY_PASSWORD` (password for `pull-secret create`). Precedence: **flag > env > config file > default**.
 
 ## Discover before you act — don't invent identifiers
 
@@ -92,12 +92,18 @@ ntzh deployment deploy api --project=<p> --image=img:v2 \
 
 `--secret-env KEY=SECRET` binds an env key to a project secret by name. Create the secret first (`ntzh secret create <name> --project=<p> --value=$VALUE`); the flag never creates one. On `deploy` it replaces every secret binding; `--clear-secret-envs` removes them all. Omit both to keep the current bindings. The same key cannot also be a plain `--env` or `--set-env` value. `create` takes `--secret-env` too.
 
+### Private registry images — `--pull-secret`
+
+A private image (for example `ghcr.io/<org>/<private-repo>`) needs a pull secret in the **same location** as the deployment. Pass `--pull-secret <name>` on `create` or `deploy`. A `deploy` without the flag keeps the current pull secret. `--pull-secret ""` removes it. `deployment get` shows it in the `PULL_SECRET` row. See [Pull secrets](#pull-secrets) to find or create one.
+
+`DEPLOYMENT_INVALID_PULL_SECRET` means that no pull secret with that name exists in the deployment's location.
+
 ### `create` vs `deploy` — flag names differ ⚠️
 
 - **`create`** (new deployment): requires `--image` **and** `--location`. Env flag is **`--env KEY=VALUE`** (repeatable). Has `--type WebService|Worker|CronJob|InternalTCPService` (default WebService) and `--schedule "<cron>"` (required for `CronJob`).
 - **`deploy`** (new revision of existing): requires `--image`; `--location` auto-resolves. Env flags are **`--set-env` / `--remove-env`** (NOT `--env`).
 
-`create` has no `--set-env`; `deploy` has no `--env`/`--type`/`--schedule`. Both share `--port`, `--protocol`, `--internal`, `--min-replica`, `--max-replica`.
+`create` has no `--set-env`; `deploy` has no `--env`/`--type`/`--schedule`. Both share `--port`, `--protocol`, `--internal`, `--min-replica`, `--max-replica`, `--pull-secret`.
 
 ```sh
 ntzh deployment create api     --project=<p> --location=<l> --image=img:v1 --port=8080 --min-replica=1 --max-replica=3
@@ -114,6 +120,26 @@ ntzh deployment create nightly --project=<p> --location=<l> --image=img:v1 --typ
 `--query` keeps lines that contain every word. `--level` takes fatal, error, warn, info, debug, trace or none. If the output prints a `--cursor=...` hint, run the command again with the same filters plus that cursor to get older lines.
 
 The backend stores lines only while log history is on. Turn it on with `deploy --logs`, and add `--log-retention 7d|30d|90d` to choose how long it keeps them. `--logs` alone resets retention to 7d. The error `DEPLOYMENT_LOGS_NOT_SUPPORTED` means the location lacks the logs-v2 feature.
+
+## Pull secrets
+
+A pull secret holds registry credentials for private images. It belongs to one project and one location.
+
+```sh
+ntzh pull-secret list --project=<p>                      # name, location, status
+ntzh pull-secret get <name> --project=<p>                # server URL and username, never the password
+printf '%s' "$REGISTRY_TOKEN" | ntzh pull-secret create <name> --project=<p> --location=<l> \
+  --registry=ghcr.io --username=<user> --password-stdin
+ntzh pull-secret delete <name> --project=<p>             # --location optional, the CLI finds it
+```
+
+`create` requires `--location` (or `NTZH_LOCATION`), `--registry`, `--username` and a password. It reads the password from the first of `--password-stdin`, `--password` and `NTZH_REGISTRY_PASSWORD`.
+
+Rules for agents:
+
+- Check `pull-secret list` first. Reuse a pull secret that exists in the deployment's location.
+- Create one only when the user asks and the token is already in an env var. Pass it with `--password-stdin` or `NTZH_REGISTRY_PASSWORD="$VAR"`.
+- Never put a token value in a command, never use `--password` with a literal value, and never echo, print or log a token.
 
 ## Domains
 

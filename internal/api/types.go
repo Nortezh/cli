@@ -42,6 +42,7 @@ type DeploymentDetail struct {
 	Env              map[string]string  `json:"env"`
 	EnvGroups        []string           `json:"envGroups"`
 	SecretEnvs       []SecretEnvBinding `json:"secretEnvs"`
+	PullSecret       string             `json:"pullSecret"`
 	Logs             *DeploymentLogs    `json:"logs"`
 	Revision         int                `json:"revision"`
 	LatestDeployedAt time.Time          `json:"latestDeployedAt"`
@@ -184,22 +185,29 @@ type SecretEnvBinding struct {
 	State      string `json:"state"`
 }
 
-// PullSecret is one row in pullSecret.list. The password is never returned.
+type PullSecretStatus int
+
+const (
+	PullSecretPending PullSecretStatus = 1
+	PullSecretSuccess PullSecretStatus = 2
+)
+
 type PullSecret struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Registry  string    `json:"registry"`
-	Username  string    `json:"username"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID             string           `json:"id"`
+	Name           string           `json:"name"`
+	Status         PullSecretStatus `json:"status"`
+	Location       string           `json:"location"`
+	CreatedAt      time.Time        `json:"createdAt"`
+	CreatedByEmail string           `json:"createdByEmail"`
 }
 
-// PullSecretDetail mirrors pullSecret.get. The password is never returned.
+// PullSecretDetail mirrors pullsecret.get. The backend also sends the
+// password; there is deliberately no field for it, so it is never printed.
 type PullSecretDetail struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Registry  string    `json:"registry"`
-	Username  string    `json:"username"`
-	CreatedAt time.Time `json:"createdAt"`
+	PullSecret
+	LocationName string `json:"locationName"`
+	ServerURL    string `json:"serverUrl"`
+	Username     string `json:"username"`
 }
 
 // DeploymentLogs is a deployment's log history setting. Retention is one of

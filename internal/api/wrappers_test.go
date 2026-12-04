@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -521,5 +522,55 @@ func TestCreateDeploymentLogs(t *testing.T) {
 				t.Fatalf("logs = %#v (present=%v), want %#v", v, ok, tc.want)
 			}
 		})
+	}
+}
+
+func TestCreatePullSecret(t *testing.T) {
+	c, seen := captureClient(t, "pullsecret.create", `{"ok":true,"result":{"id":"77"}}`)
+
+	id, err := c.CreatePullSecret(context.Background(), "acme", CreatePullSecretParams{
+		Location: "bkk-1", Name: "ghcr", ServerURL: "ghcr.io", Username: "bot", Password: "tok",
+	})
+	if err != nil {
+		t.Fatalf("CreatePullSecret: %v", err)
+	}
+	if id != "77" {
+		t.Fatalf("id = %q", id)
+	}
+	var sent map[string]any
+	_ = json.Unmarshal([]byte(*seen), &sent)
+	want := map[string]any{"project": "acme", "location": "bkk-1", "name": "ghcr", "serverUrl": "ghcr.io", "username": "bot", "password": "tok"}
+	if !reflect.DeepEqual(sent, want) {
+		t.Fatalf("body = %v, want %v", sent, want)
+	}
+}
+
+func TestGetPullSecretDropsPassword(t *testing.T) {
+	c, _ := captureClient(t, "pullsecret.get",
+		`{"ok":true,"result":{"id":"77","name":"ghcr","status":2,"location":"bkk-1","serverUrl":"ghcr.io","username":"bot","password":"tok"}}`)
+
+	got, err := c.GetPullSecret(context.Background(), "acme", "ghcr")
+	if err != nil {
+		t.Fatalf("GetPullSecret: %v", err)
+	}
+	if got.ServerURL != "ghcr.io" || got.Username != "bot" || got.Location != "bkk-1" || got.Status != 2 {
+		t.Fatalf("got %+v", got)
+	}
+	b, _ := json.Marshal(got)
+	if strings.Contains(string(b), "tok") {
+		t.Fatalf("password kept after decode: %s", b)
+	}
+}
+
+func TestDeletePullSecret(t *testing.T) {
+	c, seen := captureClient(t, "pullsecret.delete", `{"ok":true,"result":null}`)
+
+	if err := c.DeletePullSecret(context.Background(), "acme", "bkk-1", "ghcr"); err != nil {
+		t.Fatalf("DeletePullSecret: %v", err)
+	}
+	var sent map[string]any
+	_ = json.Unmarshal([]byte(*seen), &sent)
+	if sent["project"] != "acme" || sent["location"] != "bkk-1" || sent["name"] != "ghcr" {
+		t.Fatalf("body: %v", sent)
 	}
 }
