@@ -252,7 +252,7 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 	cmd.Flags().IntVar(&minReplica, "min-replica", 0, "minimum replica count")
 	cmd.Flags().IntVar(&maxReplica, "max-replica", 0, "maximum replica count")
 	cmd.Flags().StringVar(&schedule, "schedule", "", "cron schedule (required for --type=CronJob)")
-	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "name of a pull secret in the same location, for a private registry image (see 'ntzh pull-secret')")
+	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "pull secret for a private registry image, in the same location (see 'ntzh pull-secret')")
 	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
 }
@@ -401,7 +401,7 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 	cmd.Flags().BoolVar(&internal, "internal", false, "expose only inside the cluster (no public URL)")
 	cmd.Flags().IntVar(&minReplica, "min-replica", 0, "minimum replica count")
 	cmd.Flags().IntVar(&maxReplica, "max-replica", 0, "maximum replica count")
-	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "name of a pull secret in the same location, for a private registry image; \"\" removes it")
+	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "pull secret for a private registry image, in the same location (\"\" removes it)")
 	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
 }

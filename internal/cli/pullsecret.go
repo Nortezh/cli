@@ -20,13 +20,13 @@ func newPullSecretCmd(g *Globals) *cobra.Command {
 		Use:     "pull-secret",
 		Aliases: []string{"pullsecret"},
 		Short:   "Manage private registry pull secrets for a project",
-		Long: `Pull secrets hold the credentials used to pull container images from a
-private registry. They are scoped to a project and a location; a deployment
-can only use a pull secret in its own location. Attach one with
-'ntzh deployment create --pull-secret <name>' or
+		Long: `A pull secret holds the registry credentials that Nortezh uses to pull a
+private container image. Each pull secret belongs to one project and one
+location. A deployment can use only a pull secret in its own location.
+Attach one with 'ntzh deployment create --pull-secret <name>' or
 'ntzh deployment deploy --pull-secret <name>'.
 
-The password is never printed, also not by 'get', '--output json' or '--debug'.`,
+ntzh never prints the password. This includes 'get', '--output json' and '--debug'.`,
 		Example: `  ntzh pull-secret list --project=acme
   echo "$GHCR_TOKEN" | ntzh pull-secret create ghcr --project=acme --location=bkk-1 --registry=ghcr.io --username=bot --password-stdin
   ntzh pull-secret get ghcr --project=acme
@@ -72,7 +72,7 @@ func newPullSecretListCmd(g *Globals) *cobra.Command {
 func newPullSecretGetCmd(g *Globals) *cobra.Command {
 	return &cobra.Command{
 		Use:   "get <name>",
-		Short: "Show details for one pull secret (the password is never shown)",
+		Short: "Show details for one pull secret, without the password",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name, err := requireProject(g.Project)
@@ -114,9 +114,9 @@ func newPullSecretCreateCmd(g *Globals) *cobra.Command {
 		Long: `Store credentials for a private container registry under <name>.
 
 Required: --location (or NTZH_LOCATION), --registry, --username, and a password.
-The password comes from, in order: --password-stdin, --password, or the
-NTZH_REGISTRY_PASSWORD env var. Prefer --password-stdin or the env var so the
-password stays out of shell history. The password is not printed back.`,
+ntzh reads the password from the first of --password-stdin, --password, and
+the NTZH_REGISTRY_PASSWORD env var. Use --password-stdin or the env var to
+keep the password out of shell history. ntzh does not print the password.`,
 		Example: `  echo "$GHCR_TOKEN" | ntzh pull-secret create ghcr --project=acme --location=bkk-1 --registry=ghcr.io --username=bot --password-stdin
   NTZH_REGISTRY_PASSWORD=$GHCR_TOKEN ntzh pull-secret create ghcr --project=acme --location=bkk-1 --registry=ghcr.io --username=bot`,
 		Args: cobra.ExactArgs(1),
@@ -160,7 +160,7 @@ password stays out of shell history. The password is not printed back.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&location, "location", "", "cluster/location ID, e.g. bkk-1 (required; honors NTZH_LOCATION)")
+	cmd.Flags().StringVar(&location, "location", "", "cluster/location ID, e.g. bkk-1 (required, or set NTZH_LOCATION)")
 	cmd.Flags().StringVar(&registry, "registry", "", "registry server URL, e.g. ghcr.io (required)")
 	cmd.Flags().StringVar(&username, "username", "", "registry username (required)")
 	cmd.Flags().StringVar(&password, "password", "", "registry password or token (prefer --password-stdin or "+registryPasswordEnv+")")
@@ -168,8 +168,6 @@ password stays out of shell history. The password is not printed back.`,
 	return cmd
 }
 
-// registryPassword picks the password from --password-stdin, then
-// --password, then NTZH_REGISTRY_PASSWORD.
 func registryPassword(cmd *cobra.Command, flag string, fromStdin bool) (string, error) {
 	if fromStdin && cmd.Flags().Changed("password") {
 		return "", errors.New("--password and --password-stdin cannot be combined")
@@ -195,8 +193,8 @@ func newPullSecretDeleteCmd(g *Globals) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <name>",
 		Short: "Delete a pull secret from the project",
-		Long: `Delete the pull secret <name>. If --location is omitted the CLI resolves
-it from 'pullsecret.list'. Set NTZH_LOCATION to skip the lookup.`,
+		Long: `Delete the pull secret <name>. Without --location, ntzh finds the location
+with 'pull-secret list'. Set NTZH_LOCATION to skip the lookup.`,
 		Example: `  ntzh pull-secret delete ghcr --project=acme --location=bkk-1`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -223,7 +221,7 @@ it from 'pullsecret.list'. Set NTZH_LOCATION to skip the lookup.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&location, "location", "", "cluster/location ID (auto-detected if omitted; honors NTZH_LOCATION)")
+	cmd.Flags().StringVar(&location, "location", "", "cluster/location ID (ntzh finds it if omitted, or set NTZH_LOCATION)")
 	return cmd
 }
 
