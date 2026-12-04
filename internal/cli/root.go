@@ -67,7 +67,7 @@ Configuration precedence (highest first): flag > env > config file > default.
 	cmd.PersistentFlags().StringVar(&g.Server, "server", "", "API server URL (overrides config file and NTZH_SERVER)")
 	cmd.PersistentFlags().StringVar(&g.Project, "project", "", "project name or slug (overrides NTZH_PROJECT); required for project-scoped commands")
 	cmd.PersistentFlags().StringVar(&g.Output, "output", "toon", "output format: 'toon' (default, compact), 'table' (human), or 'json' (machine-readable)")
-	cmd.PersistentFlags().BoolVar(&g.Debug, "debug", false, "log HTTP requests and responses to stderr (Authorization header redacted)")
+	cmd.PersistentFlags().BoolVar(&g.Debug, "debug", false, "log HTTP requests and responses to stderr (Authorization header and JSON password fields redacted)")
 
 	cmd.AddCommand(newLoginCmd(g))
 	cmd.AddCommand(newLogoutCmd())

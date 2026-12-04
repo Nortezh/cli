@@ -92,12 +92,25 @@ ntzh deployment deploy api --project=<p> --image=img:v2 \
 
 `--secret-env KEY=SECRET` binds an env key to a project secret by name. Create the secret first (`ntzh secret create <name> --project=<p> --value=$VALUE`); the flag never creates one. On `deploy` it replaces every secret binding; `--clear-secret-envs` removes them all. Omit both to keep the current bindings. The same key cannot also be a plain `--env` or `--set-env` value. `create` takes `--secret-env` too.
 
+### Private registry images — `--pull-secret`
+
+If the image is in a private registry (e.g. `ghcr.io/<org>/<private-repo>`), attach a pull secret from the **same location** with `--pull-secret <name>` on `create` or `deploy`. On `deploy`, `--pull-secret ""` removes it; omit the flag to keep the current one. `deployment get` shows it as `PULL_SECRET`. Check what exists first with `ntzh pull-secret list --project=<p>`.
+
+Create one only if the user asks and gives the credentials. Never echo, log, or put the token inline in a command you show; read it from an env var:
+
+```sh
+echo "$GHCR_TOKEN" | ntzh pull-secret create ghcr --project=<p> --location=<l> --registry=ghcr.io --username=<user> --password-stdin
+ntzh pull-secret delete ghcr --project=<p>     # --location auto-resolves
+```
+
+`DEPLOYMENT_INVALID_PULL_SECRET` means no pull secret with that name exists in the deployment's location.
+
 ### `create` vs `deploy` — flag names differ ⚠️
 
 - **`create`** (new deployment): requires `--image` **and** `--location`. Env flag is **`--env KEY=VALUE`** (repeatable). Has `--type WebService|Worker|CronJob|InternalTCPService` (default WebService) and `--schedule "<cron>"` (required for `CronJob`).
 - **`deploy`** (new revision of existing): requires `--image`; `--location` auto-resolves. Env flags are **`--set-env` / `--remove-env`** (NOT `--env`).
 
-`create` has no `--set-env`; `deploy` has no `--env`/`--type`/`--schedule`. Both share `--port`, `--protocol`, `--internal`, `--min-replica`, `--max-replica`.
+`create` has no `--set-env`; `deploy` has no `--env`/`--type`/`--schedule`. Both share `--port`, `--protocol`, `--internal`, `--min-replica`, `--max-replica`, `--pull-secret`.
 
 ```sh
 ntzh deployment create api     --project=<p> --location=<l> --image=img:v1 --port=8080 --min-replica=1 --max-replica=3

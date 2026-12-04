@@ -29,6 +29,7 @@ numbered revisions you can roll back to or inspect.`,
   ntzh deployment get staging-bo --project=acme --location=bkk-1
   ntzh deployment create api --project=acme --image=ghcr.io/acme/api:v1.0.0 --location=bkk-1
   ntzh deployment deploy staging-bo --project=acme --image=ghcr.io/acme/api:v1.2.3 --location=bkk-1
+  ntzh deployment deploy staging-bo --project=acme --image=ghcr.io/acme/api:v1.2.3 --pull-secret=ghcr
   ntzh deployment rollback staging-bo --project=acme --to=17 --location=bkk-1
   ntzh deployment revisions staging-bo --project=acme --location=bkk-1
   ntzh deployment logs staging-bo --project=acme --since=30m --level=error`,
@@ -164,7 +165,8 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
   ntzh deployment create nightly --project=acme --location=bkk-1 --image=img:v1 --type=CronJob --schedule="0 2 * * *"
   ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --env DB_URL=postgres://... --env DEBUG=true
   ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --secret-env DB_PASSWORD=db-password
-  ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --env-group shared --env-group prod`,
+  ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --env-group shared --env-group prod
+  ntzh deployment create api --project=acme --location=bkk-1 --image=ghcr.io/acme/api:v1.0.0 --pull-secret=ghcr`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if image == "" {
@@ -250,7 +252,7 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 	cmd.Flags().IntVar(&minReplica, "min-replica", 0, "minimum replica count")
 	cmd.Flags().IntVar(&maxReplica, "max-replica", 0, "maximum replica count")
 	cmd.Flags().StringVar(&schedule, "schedule", "", "cron schedule (required for --type=CronJob)")
-	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "name of a pull secret to pull the image from a private registry")
+	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "name of a pull secret in the same location, for a private registry image (see 'ntzh pull-secret')")
 	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
 }
@@ -399,7 +401,7 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 	cmd.Flags().BoolVar(&internal, "internal", false, "expose only inside the cluster (no public URL)")
 	cmd.Flags().IntVar(&minReplica, "min-replica", 0, "minimum replica count")
 	cmd.Flags().IntVar(&maxReplica, "max-replica", 0, "maximum replica count")
-	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "name of a pull secret to pull the image from a private registry")
+	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "name of a pull secret in the same location, for a private registry image; \"\" removes it")
 	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
 }

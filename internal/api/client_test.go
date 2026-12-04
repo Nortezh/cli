@@ -144,6 +144,26 @@ func TestInvoke_DebugRedactsAuthorization(t *testing.T) {
 	}
 }
 
+func TestInvoke_DebugRedactsPassword(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"username":"bot","password":"resp-secret"}}`))
+	}))
+	defer srv.Close()
+
+	var buf bytes.Buffer
+	c := newClient(t, srv)
+	c.Debug = true
+	c.DebugWriter = &buf
+	_ = c.Invoke(context.Background(), "x.y", map[string]string{"password": "req-secret"}, nil)
+
+	if strings.Contains(buf.String(), "req-secret") || strings.Contains(buf.String(), "resp-secret") {
+		t.Fatalf("debug log leaked password: %s", buf.String())
+	}
+	if !strings.Contains(buf.String(), "bot") {
+		t.Fatalf("expected other fields in debug log, got %s", buf.String())
+	}
+}
+
 func TestInvoke_ContextCancelled(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// hang briefly so context cancel wins

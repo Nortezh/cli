@@ -122,7 +122,7 @@ func (c *Client) debugReq(r *http.Request, body []byte) {
 		}
 		fmt.Fprintf(w, "[ntzh]    %s: %s\n", k, val)
 	}
-	fmt.Fprintf(w, "[ntzh]    body: %s\n", truncate(body, debugBodyLimit))
+	fmt.Fprintf(w, "[ntzh]    body: %s\n", truncate(redactBody(body), debugBodyLimit))
 }
 
 func (c *Client) debugResp(r *http.Response, body []byte) {
@@ -131,7 +131,43 @@ func (c *Client) debugResp(r *http.Response, body []byte) {
 	}
 	w := c.writer()
 	fmt.Fprintf(w, "[ntzh] <- %d %s\n", r.StatusCode, r.Status)
-	fmt.Fprintf(w, "[ntzh]    body: %s\n", truncate(body, debugBodyLimit))
+	fmt.Fprintf(w, "[ntzh]    body: %s\n", truncate(redactBody(body), debugBodyLimit))
+}
+
+// redactBody replaces the value of every JSON "password" key, at any depth,
+// so registry credentials never reach the debug log. Non-JSON is unchanged.
+func redactBody(b []byte) []byte {
+	var v any
+	if json.Unmarshal(b, &v) != nil || !redact(v) {
+		return b
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		return b
+	}
+	return out
+}
+
+func redact(v any) bool {
+	changed := false
+	switch t := v.(type) {
+	case map[string]any:
+		for k, val := range t {
+			if k == "password" {
+				t[k] = "[REDACTED]"
+				changed = true
+			} else if redact(val) {
+				changed = true
+			}
+		}
+	case []any:
+		for _, val := range t {
+			if redact(val) {
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 func truncate(b []byte, n int) []byte {

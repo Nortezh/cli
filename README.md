@@ -161,6 +161,7 @@ ntzh deployment deploy <deployment> \
   --location=<location> \
   [--set-env KEY=VALUE ...] [--remove-env KEY ...] \
   [--secret-env KEY=SECRET ...] [--clear-secret-envs] \
+  [--pull-secret <name>] \
   [--port <n>] [--protocol <p>] [--internal=<bool>] \
   [--min-replica <n>] [--max-replica <n>] \
   [--logs=<bool>] [--log-retention 7d|30d|90d]
@@ -204,6 +205,12 @@ removes them all. Omit both to keep the current bindings. The same key cannot
 also be a plain env value. `deployment get` shows the secret name and state
 (`secret_env.KEY`), never the secret value.
 
+`--pull-secret <name>` (on `create` and `deploy`) lets Nortezh pull the image
+from a private registry with a pull secret from the same location (see
+[Pull secrets](#pull-secrets)). On `deploy`, `--pull-secret ""` removes it and
+omitting the flag keeps the current one. `deployment get` shows it as
+`PULL_SECRET`.
+
 `ntzh deployment logs` reads only lines written while log history was on.
 Turn it on with `deploy --logs` (or `create --logs`), optionally with
 `--log-retention 30d`; `--logs=false` turns it off. The setting is replaced as
@@ -219,6 +226,35 @@ ntzh secret create <name> --project=<project> --value=<value>
 
 Create the secret before `--secret-env`. The value is not printed back.
 Prefer `--value=$TOKEN` so it stays out of shell history.
+
+### Pull secrets
+
+Registry credentials for private images, scoped to a project and a location.
+
+```sh
+ntzh pull-secret list --project=<project>
+ntzh pull-secret get <name> --project=<project>
+ntzh pull-secret create <name> --project=<project> --location=<location> \
+  --registry=<server-url> --username=<user> \
+  (--password-stdin | --password=<token> | env NTZH_REGISTRY_PASSWORD)
+ntzh pull-secret delete <name> --project=<project> [--location=<location>]
+```
+
+The password is never printed: not by `create`, `get`, `--output=json`, or
+`--debug` (request and response `password` fields are redacted). Prefer
+`--password-stdin` or `NTZH_REGISTRY_PASSWORD` so the token stays out of shell
+history. `delete` resolves `--location` from `pull-secret list` if omitted.
+
+#### Example: private GHCR image
+
+```sh
+echo "$GHCR_TOKEN" | ntzh pull-secret create ghcr \
+  --project=acme --location=bkk-1 \
+  --registry=ghcr.io --username=acme-bot --password-stdin
+
+ntzh deployment deploy api --project=acme --location=bkk-1 \
+  --image=ghcr.io/acme/api:v1.2.3 --pull-secret=ghcr
+```
 
 ### Domains
 

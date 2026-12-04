@@ -58,6 +58,9 @@ func deploymentDetailRows(d api.DeploymentDetail) [][]string {
 		{"DEPLOYED_BY", d.DeployedByEmail},
 		{"LOGS", logsLabel(d.Logs)},
 	}
+	if d.PullSecret != "" {
+		rows = append(rows, []string{"PULL_SECRET", d.PullSecret})
+	}
 	if len(d.EnvGroups) > 0 {
 		rows = append(rows, []string{"ENV_GROUPS", strings.Join(d.EnvGroups, ", ")})
 	}
@@ -213,14 +216,15 @@ func domainDetailRows(d api.DomainDetail) [][]string {
 }
 
 func pullSecretHeaders() []string {
-	return []string{"NAME", "REGISTRY", "USERNAME", "CREATED_AT"}
+	return []string{"NAME", "LOCATION", "STATUS", "CREATED_BY", "CREATED_AT"}
 }
 
 func pullSecretRow(s api.PullSecret) []string {
 	return []string{
 		s.Name,
-		s.Registry,
-		s.Username,
+		s.Location,
+		pullSecretStatusLabel(s.Status),
+		s.CreatedByEmail,
 		s.CreatedAt.Format("2006-01-02 15:04"),
 	}
 }
@@ -228,9 +232,24 @@ func pullSecretRow(s api.PullSecret) []string {
 func pullSecretDetailRows(s api.PullSecretDetail) [][]string {
 	return [][]string{
 		{"NAME", s.Name},
-		{"REGISTRY", s.Registry},
+		{"LOCATION", s.Location},
+		{"SERVER_URL", s.ServerURL},
 		{"USERNAME", s.Username},
+		{"STATUS", pullSecretStatusLabel(s.Status)},
+		{"CREATED_BY", s.CreatedByEmail},
 		{"CREATED_AT", s.CreatedAt.Format("2006-01-02 15:04")},
+	}
+}
+
+// pullSecretStatusLabel follows the backend ActionStatus enum: 1 pending, 2 success.
+func pullSecretStatusLabel(s int) string {
+	switch s {
+	case 1:
+		return "pending"
+	case 2:
+		return "success"
+	default:
+		return strconv.Itoa(s)
 	}
 }
 
