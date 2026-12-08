@@ -2,8 +2,6 @@ package api
 
 import "context"
 
-// ListEnvGroups returns every env group in the project. Pages until the
-// backend reports no next page. Items carry a variable count, not the data.
 func (c *Client) ListEnvGroups(ctx context.Context, project string) ([]EnvGroup, error) {
 	var all []EnvGroup
 	for page := 1; ; page++ {
@@ -54,8 +52,7 @@ func (c *Client) CreateEnvGroup(ctx context.Context, project, name string, data 
 	return out.ID, nil
 }
 
-// UpdateEnvGroup replaces the whole data map: keys not in data are removed.
-func (c *Client) UpdateEnvGroup(ctx context.Context, project, name string, data map[string]string) error {
+func (c *Client) ReplaceEnvGroupData(ctx context.Context, project, name string, data map[string]string) error {
 	body := struct {
 		Project string            `json:"project"`
 		Name    string            `json:"name"`

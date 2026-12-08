@@ -21,7 +21,8 @@ Link it to a deployment with '--env-group <name>' on 'deployment create' or
 'deployment deploy'. A change to a group takes effect on a linked deployment
 only at its next deploy.
 
-Values are stored and shown as plain text. Use 'ntzh secret' for secrets.`,
+The backend stores the values as plain text, and 'get' prints them. Put
+secrets in 'ntzh secret'.`,
 		Example: `  ntzh envgroup list --project=acme
   ntzh envgroup create shared --project=acme --set-env LOG_LEVEL=info --set-env REGION=th
   ntzh envgroup update shared --project=acme --set-env LOG_LEVEL=debug --remove-env REGION
@@ -36,7 +37,6 @@ Values are stored and shown as plain text. Use 'ntzh secret' for secrets.`,
 	return cmd
 }
 
-// projectClient builds the client and resolves --project to its slug.
 func projectClient(cmd *cobra.Command, g *Globals) (*api.Client, string, error) {
 	name, err := requireProject(g.Project)
 	if err != nil {
@@ -169,12 +169,12 @@ values at their next deploy.`,
 				delete(data, k)
 			}
 			maps.Copy(data, set)
-			if err := c.UpdateEnvGroup(cmd.Context(), pslug, args[0], data); err != nil {
+			if err := c.ReplaceEnvGroupData(cmd.Context(), pslug, args[0], data); err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "env group updated: %s (variables=%d)\n", args[0], len(data))
 			if len(cur.LinkedDeployments) > 0 {
-				output.Hints(cmd.OutOrStdout(), g.Output, "Redeploy linked deployments to apply: ntzh envgroup get "+args[0])
+				output.Hints(cmd.OutOrStdout(), g.Output, "Redeploy the linked deployments to apply the change.", "ntzh envgroup get "+args[0]+" lists them.")
 			}
 			return nil
 		},

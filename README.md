@@ -275,11 +275,11 @@ ntzh envgroup update <name> --project=<project> [--set-env KEY=VALUE ...] [--rem
 ntzh envgroup delete <name> --project=<project>
 ```
 
-`update` reads the group, applies the flags, and saves the full result, so
-other keys stay. A linked deployment gets the new values only at its next
-deploy. `get` shows the values and the linked deployments. Values are plain
-text, so put secrets in `ntzh secret` instead. `delete` fails while a
-deployment links the group.
+`update` reads the group, applies the flags, and saves the full result.
+Keys that you do not name keep their values. A linked deployment gets the
+new values only at its next deploy. `get` shows the values and the linked
+deployments. The backend stores the values as plain text, so put secrets in
+`ntzh secret`. `delete` fails while a deployment links the group.
 
 ### Pull secrets
 
