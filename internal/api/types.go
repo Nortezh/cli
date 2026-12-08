@@ -271,3 +271,32 @@ type RevisionItem struct {
 	SuccessAt       *time.Time `json:"successAt"`
 	DeployedAt      time.Time  `json:"deployedAt"`
 }
+
+// ActionStatus is 1 pending, 2 success.
+// Readiness is set only for postgres: pending, ready, failed or deleting.
+type Database struct {
+	ID             string     `json:"id"`
+	Project        string     `json:"project"`
+	Location       string     `json:"location"`
+	Name           string     `json:"name"`
+	Type           string     `json:"type"`
+	Image          string     `json:"image"`
+	ActionStatus   int        `json:"actionStatus"`
+	Readiness      string     `json:"readiness"`
+	FailureMessage string     `json:"failureMessage"`
+	Host           string     `json:"host"`
+	Port           string     `json:"port"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	LastDeployedAt *time.Time `json:"lastDeployedAt"`
+}
+
+// The backend sends the password in plain text.
+type DatabaseDetail struct {
+	Database
+	CPU         float64 `json:"cpu"`
+	Memory      int64   `json:"memory"`
+	StorageSize int64   `json:"storageSize"`
+	User        string  `json:"user"`
+	DBName      string  `json:"database"`
+	Password    string  `json:"password,omitempty"`
+}

@@ -88,6 +88,8 @@ func collectionName(items any) string {
 		return "pullSecrets"
 	case []api.EnvGroup:
 		return "envGroups"
+	case []api.Database:
+		return "databases"
 	default:
 		return "items"
 	}
@@ -115,6 +117,8 @@ func objectRows(v any) (string, [][]string, error) {
 		return "pullSecret", pullSecretDetailRows(t), nil
 	case api.EnvGroupDetail:
 		return "envGroup", envGroupDetailRows(t), nil
+	case api.DatabaseDetail:
+		return "database", databaseDetailRows(t), nil
 	default:
 		return "", nil, fmt.Errorf("toon printer: unsupported type %T", v)
 	}

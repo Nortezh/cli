@@ -130,7 +130,7 @@ keep the password out of shell history. ntzh does not print the password.`,
 			if registry == "" || username == "" {
 				return errors.New("--registry and --username are required")
 			}
-			pw, err := registryPassword(cmd, password, passwordStdin)
+			pw, err := readPassword(cmd, password, passwordStdin, registryPasswordEnv)
 			if err != nil {
 				return err
 			}
@@ -168,7 +168,7 @@ keep the password out of shell history. ntzh does not print the password.`,
 	return cmd
 }
 
-func registryPassword(cmd *cobra.Command, flag string, fromStdin bool) (string, error) {
+func readPassword(cmd *cobra.Command, flag string, fromStdin bool, env string) (string, error) {
 	if fromStdin && cmd.Flags().Changed("password") {
 		return "", errors.New("--password and --password-stdin cannot be combined")
 	}
@@ -180,10 +180,10 @@ func registryPassword(cmd *cobra.Command, flag string, fromStdin bool) (string, 
 		}
 		pw = strings.TrimRight(string(b), "\r\n")
 	} else if pw == "" {
-		pw = osLookup(registryPasswordEnv)
+		pw = osLookup(env)
 	}
 	if pw == "" {
-		return "", errors.New("a password is required: use --password-stdin, --password, or " + registryPasswordEnv)
+		return "", errors.New("a password is required: use --password-stdin, --password, or " + env)
 	}
 	return pw, nil
 }

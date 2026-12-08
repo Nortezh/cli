@@ -281,6 +281,40 @@ new values only at its next deploy. `get` shows the values and the linked
 deployments. The backend stores the values as plain text, so put secrets in
 `ntzh secret`. `delete` fails while a deployment links the group.
 
+### Databases
+
+ntzh manages Postgres and Redis databases. Each database belongs to one
+project and one location. You cannot change a database after create. To change
+it, delete it and create it again.
+
+```sh
+ntzh database postgres list --project=<project>          # alias: ntzh db ...
+ntzh database postgres get <name> --project=<project> [--show-password]
+ntzh database postgres create <name> --project=<project> --location=<location> \
+  --user=<user> [--database=<db>] [--version=16|18] \
+  --cpu=<cores> --memory=<MiB> --storage=<MB> --password-stdin
+ntzh database postgres delete <name> --project=<project> [--yes]
+
+ntzh database redis list|get|delete ...                  # same as postgres
+ntzh database redis create <name> --project=<project> --location=<location> \
+  --cpu=<cores> --memory=<MiB> --storage=<MB> --password-stdin
+```
+
+`create` reads the password from `--password-stdin`, `--password` or
+`NTZH_DB_PASSWORD`, in that order. Nortezh creates the database in the
+background, so run `get` until `STATUS` is `ready`. `ENDPOINT` is empty until
+then.
+
+`get` hides the password. `--show-password` adds it to the output, for example
+to pass it to another command:
+
+```sh
+PW=$(ntzh db postgres get main --project=acme --show-password --output=json | jq -r .password)
+```
+
+`delete` also deletes all data. It asks for confirmation on stdin. In scripts,
+pass `--yes` or `-y` to skip the question.
+
 ### Pull secrets
 
 A pull secret holds the registry credentials that Nortezh uses to pull a

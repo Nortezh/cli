@@ -324,3 +324,67 @@ func boolLabel(b bool) string {
 	}
 	return "no"
 }
+
+func databaseHeaders() []string {
+	return []string{"NAME", "TYPE", "STATUS", "LOCATION", "ENDPOINT", "CREATED_AT"}
+}
+
+func databaseRow(d api.Database) []string {
+	return []string{
+		d.Name,
+		d.Type,
+		databaseStatus(d),
+		d.Location,
+		databaseEndpoint(d),
+		d.CreatedAt.Format("2006-01-02 15:04"),
+	}
+}
+
+func databaseDetailRows(d api.DatabaseDetail) [][]string {
+	rows := [][]string{
+		{"NAME", d.Name},
+		{"PROJECT", d.Project},
+		{"LOCATION", d.Location},
+		{"TYPE", d.Type},
+		{"IMAGE", d.Image},
+		{"STATUS", databaseStatus(d.Database)},
+		{"ENDPOINT", databaseEndpoint(d.Database)},
+		{"CPU", strconv.FormatFloat(d.CPU, 'g', -1, 64)},
+		{"MEMORY", fmt.Sprintf("%dMi", d.Memory)},
+		{"STORAGE", fmt.Sprintf("%dMB", d.StorageSize)},
+	}
+	if d.User != "" {
+		rows = append(rows, []string{"USER", d.User})
+	}
+	if d.DBName != "" {
+		rows = append(rows, []string{"DATABASE", d.DBName})
+	}
+	if d.Password != "" {
+		rows = append(rows, []string{"PASSWORD", d.Password})
+	}
+	if d.FailureMessage != "" {
+		rows = append(rows, []string{"FAILURE", d.FailureMessage})
+	}
+	return append(rows, []string{"CREATED_AT", d.CreatedAt.Format("2006-01-02 15:04")})
+}
+
+func databaseStatus(d api.Database) string {
+	if d.Readiness != "" {
+		return d.Readiness
+	}
+	switch d.ActionStatus {
+	case 1:
+		return "pending"
+	case 2:
+		return "ready"
+	default:
+		return strconv.Itoa(d.ActionStatus)
+	}
+}
+
+func databaseEndpoint(d api.Database) string {
+	if d.Host == "" {
+		return "-"
+	}
+	return d.Host + ":" + d.Port
+}
