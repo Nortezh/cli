@@ -368,7 +368,6 @@ func databaseDetailRows(d api.DatabaseDetail) [][]string {
 	return append(rows, []string{"CREATED_AT", d.CreatedAt.Format("2006-01-02 15:04")})
 }
 
-// databaseStatus prefers postgres readiness; redis only has actionStatus.
 func databaseStatus(d api.Database) string {
 	if d.Readiness != "" {
 		return d.Readiness

@@ -2,8 +2,6 @@ package api
 
 import "context"
 
-// Database methods take the engine ("postgres" or "redis") and call db.<engine>.<action>.
-
 func (c *Client) ListDatabases(ctx context.Context, engine, project string) ([]Database, error) {
 	var all []Database
 	for page := 1; ; page++ {
@@ -39,8 +37,7 @@ func (c *Client) GetDatabase(ctx context.Context, engine, project, name string) 
 	return &out, nil
 }
 
-// CreateDatabaseParams is the db.<engine>.create body. Version, User and
-// Database are postgres-only.
+// Version, User and Database are postgres-only.
 type CreateDatabaseParams struct {
 	Location    string  `json:"location"`
 	Name        string  `json:"name"`

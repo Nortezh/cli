@@ -272,7 +272,7 @@ type RevisionItem struct {
 	DeployedAt      time.Time  `json:"deployedAt"`
 }
 
-// Database is one db.<engine>.list item. ActionStatus is 1 pending, 2 success.
+// ActionStatus is 1 pending, 2 success.
 // Readiness is set only for postgres: pending, ready, failed or deleting.
 type Database struct {
 	ID             string     `json:"id"`
@@ -290,8 +290,7 @@ type Database struct {
 	LastDeployedAt *time.Time `json:"lastDeployedAt"`
 }
 
-// DatabaseDetail mirrors db.<engine>.get. The backend sends the password in
-// plain text; the CLI clears Password unless the user passes --show-password.
+// The backend sends the password in plain text.
 type DatabaseDetail struct {
 	Database
 	CPU         float64 `json:"cpu"`
