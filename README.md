@@ -281,6 +281,30 @@ new values only at its next deploy. `get` shows the values and the linked
 deployments. The backend stores the values as plain text, so put secrets in
 `ntzh secret`. `delete` fails while a deployment links the group.
 
+### Databases
+
+Managed Postgres and Redis databases. Each database belongs to one project and
+one location. You cannot change a database after create: delete it and create
+it again.
+
+```sh
+ntzh database postgres list --project=<project>          # alias: ntzh db ...
+ntzh database postgres get <name> --project=<project>
+ntzh database postgres create <name> --project=<project> --location=<location> \
+  --user=<user> [--database=<db>] [--version=16|18] \
+  --cpu=<cores> --memory=<MiB> --storage=<MB> --password-stdin
+ntzh database postgres delete <name> --project=<project>
+
+ntzh database redis list|get|delete ...                  # same as postgres
+ntzh database redis create <name> --project=<project> --location=<location> \
+  --cpu=<cores> --memory=<MiB> --storage=<MB> --password-stdin
+```
+
+`create` reads the password from `--password-stdin`, `--password` or
+`NTZH_DB_PASSWORD`, in that order. Provisioning is asynchronous: run `get` until
+`STATUS` is `ready`. `ENDPOINT` is empty until then. ntzh never prints the
+password, also with `--output=json`. `delete` also deletes all data.
+
 ### Pull secrets
 
 A pull secret holds the registry credentials that Nortezh uses to pull a
