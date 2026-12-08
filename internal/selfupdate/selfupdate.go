@@ -26,9 +26,6 @@ const (
 	latestURL = "https://api.github.com/repos/" + repo + "/releases/latest"
 )
 
-// downloadBase is a variable so tests can point Apply at a local server.
-var downloadBase = "https://github.com"
-
 // Release is the subset of the GitHub release payload the CLI needs.
 type Release struct {
 	TagName string `json:"tag_name"`
@@ -84,11 +81,13 @@ func Newer(current, remote string) bool {
 	return false
 }
 
-// Apply downloads the release archive matching the running OS/arch, extracts
-// the ntzh binary, and atomically replaces the running executable.
 func Apply(ctx context.Context, tag string) error {
+	return apply(ctx, "https://github.com", tag)
+}
+
+func apply(ctx context.Context, base, tag string) error {
 	name, isZip := archiveName(tag, runtime.GOOS, runtime.GOARCH)
-	url := fmt.Sprintf("%s/%s/releases/download/%s/%s", downloadBase, repo, tag, name)
+	url := fmt.Sprintf("%s/%s/releases/download/%s/%s", base, repo, tag, name)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

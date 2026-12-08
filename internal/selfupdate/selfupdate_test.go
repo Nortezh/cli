@@ -54,12 +54,8 @@ func TestArchiveName(t *testing.T) {
 func TestApplyAssetNotFound(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	defer srv.Close()
-	old := downloadBase
-	downloadBase = srv.URL
-	defer func() { downloadBase = old }()
-
-	err := Apply(context.Background(), "v9.9.9")
+	err := apply(context.Background(), srv.URL, "v9.9.9")
 	if err == nil || !strings.Contains(err.Error(), "may still be building") {
-		t.Fatalf("Apply() error = %v, want a 'may still be building' message", err)
+		t.Fatalf("apply() error = %v, want a 'may still be building' message", err)
 	}
 }
