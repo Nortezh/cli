@@ -212,6 +212,31 @@ type PullSecretDetail struct {
 	Username     string `json:"username"`
 }
 
+type EnvGroup struct {
+	ID            string    `json:"id"`
+	Project       string    `json:"project"`
+	Name          string    `json:"name"`
+	VariableCount int       `json:"variableCount"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+}
+
+type EnvGroupDetail struct {
+	ID                string                 `json:"id"`
+	Project           string                 `json:"project"`
+	Name              string                 `json:"name"`
+	Data              map[string]string      `json:"data"`
+	LinkedDeployments []EnvGroupLinkedDeploy `json:"linkedDeployments"`
+	CreatedAt         time.Time              `json:"createdAt"`
+	UpdatedAt         time.Time              `json:"updatedAt"`
+}
+
+type EnvGroupLinkedDeploy struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Location string `json:"location"`
+}
+
 // DeploymentLogs is a deployment's log history setting. Retention is one of
 // 7d, 30d or 90d; the backend fixes the rate and ignores any value sent.
 type DeploymentLogs struct {

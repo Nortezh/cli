@@ -149,6 +149,20 @@ Rules for agents:
 - Create one only when the user asks and the token is already in an env var. Pass it with `--password-stdin` or `NTZH_REGISTRY_PASSWORD="$VAR"`.
 - Never put a token value in a command, never use `--password` with a literal value, and never echo, print or log a token.
 
+## Env groups
+
+An env group is a project-wide set of env vars. Link it with `--env-group <name>` on `deployment create` / `deploy`.
+
+```sh
+ntzh envgroup list   --project=<p>                        # name, variable count
+ntzh envgroup get    <name> --project=<p>                 # values (plain text) and linked deployments
+ntzh envgroup create <name> --project=<p> --set-env KEY=VALUE
+ntzh envgroup update <name> --project=<p> --set-env KEY=VALUE --remove-env KEY   # other keys stay
+ntzh envgroup delete <name> --project=<p>                 # fails while a deployment links it
+```
+
+A change reaches a linked deployment only at its next `deploy`. Do not put secrets in an env group; use `ntzh secret`.
+
 ## Domains
 
 A domain is tied to one cluster (`--location`). Domain is a **positional** arg.

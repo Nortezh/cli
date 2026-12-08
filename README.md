@@ -262,6 +262,25 @@ ntzh secret create <name> --project=<project> --value=<value>
 Create the secret before `--secret-env`. The value is not printed back.
 Prefer `--value=$TOKEN` so it stays out of shell history.
 
+### Env groups
+
+An env group is a named set of env vars that many deployments can share.
+Link it with `--env-group <name>` on `deployment create` or `deploy`.
+
+```sh
+ntzh envgroup list --project=<project>
+ntzh envgroup get <name> --project=<project>
+ntzh envgroup create <name> --project=<project> [--set-env KEY=VALUE ...]
+ntzh envgroup update <name> --project=<project> [--set-env KEY=VALUE ...] [--remove-env KEY ...]
+ntzh envgroup delete <name> --project=<project>
+```
+
+`update` reads the group, applies the flags, and saves the full result.
+Keys that you do not name keep their values. A linked deployment gets the
+new values only at its next deploy. `get` shows the values and the linked
+deployments. The backend stores the values as plain text, so put secrets in
+`ntzh secret`. `delete` fails while a deployment links the group.
+
 ### Pull secrets
 
 A pull secret holds the registry credentials that Nortezh uses to pull a
