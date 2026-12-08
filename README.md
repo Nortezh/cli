@@ -283,9 +283,9 @@ deployments. The backend stores the values as plain text, so put secrets in
 
 ### Databases
 
-Managed Postgres and Redis databases. Each database belongs to one project and
-one location. You cannot change a database after create: delete it and create
-it again.
+ntzh manages Postgres and Redis databases. Each database belongs to one
+project and one location. You cannot change a database after create. To change
+it, delete it and create it again.
 
 ```sh
 ntzh database postgres list --project=<project>          # alias: ntzh db ...
@@ -301,8 +301,9 @@ ntzh database redis create <name> --project=<project> --location=<location> \
 ```
 
 `create` reads the password from `--password-stdin`, `--password` or
-`NTZH_DB_PASSWORD`, in that order. Provisioning is asynchronous: run `get` until
-`STATUS` is `ready`. `ENDPOINT` is empty until then.
+`NTZH_DB_PASSWORD`, in that order. Nortezh creates the database in the
+background, so run `get` until `STATUS` is `ready`. `ENDPOINT` is empty until
+then.
 
 `get` hides the password. `--show-password` adds it to the output, for example
 to pass it to another command:
@@ -311,8 +312,8 @@ to pass it to another command:
 PW=$(ntzh db postgres get main --project=acme --show-password --output=json | jq -r .password)
 ```
 
-`delete` also deletes all data. It asks for confirmation on stdin. Pass `--yes`
-(`-y`) to skip the question, for example in scripts.
+`delete` also deletes all data. It asks for confirmation on stdin. In scripts,
+pass `--yes` or `-y` to skip the question.
 
 ### Pull secrets
 
