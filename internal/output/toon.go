@@ -86,6 +86,8 @@ func collectionName(items any) string {
 		return "domains"
 	case []api.PullSecret:
 		return "pullSecrets"
+	case []api.EnvGroup:
+		return "envGroups"
 	default:
 		return "items"
 	}
@@ -111,6 +113,8 @@ func objectRows(v any) (string, [][]string, error) {
 		return "pullSecret", zipKV(pullSecretHeaders(), pullSecretRow(t)), nil
 	case api.PullSecretDetail:
 		return "pullSecret", pullSecretDetailRows(t), nil
+	case api.EnvGroupDetail:
+		return "envGroup", envGroupDetailRows(t), nil
 	default:
 		return "", nil, fmt.Errorf("toon printer: unsupported type %T", v)
 	}

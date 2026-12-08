@@ -261,6 +261,42 @@ func pullSecretStatusLabel(s api.PullSecretStatus) string {
 	}
 }
 
+func envGroupHeaders() []string {
+	return []string{"NAME", "VARIABLES", "CREATED_AT", "UPDATED_AT"}
+}
+
+func envGroupRow(e api.EnvGroup) []string {
+	return []string{
+		e.Name,
+		strconv.Itoa(e.VariableCount),
+		e.CreatedAt.Format("2006-01-02 15:04"),
+		e.UpdatedAt.Format("2006-01-02 15:04"),
+	}
+}
+
+func envGroupDetailRows(e api.EnvGroupDetail) [][]string {
+	linked := make([]string, 0, len(e.LinkedDeployments))
+	for _, d := range e.LinkedDeployments {
+		linked = append(linked, d.Name+" ("+d.Location+")")
+	}
+	rows := [][]string{
+		{"NAME", e.Name},
+		{"PROJECT", e.Project},
+		{"LINKED_DEPLOYMENTS", strings.Join(linked, ", ")},
+		{"CREATED_AT", e.CreatedAt.Format("2006-01-02 15:04")},
+		{"UPDATED_AT", e.UpdatedAt.Format("2006-01-02 15:04")},
+	}
+	keys := make([]string, 0, len(e.Data))
+	for k := range e.Data {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		rows = append(rows, []string{"ENV:" + k, e.Data[k]})
+	}
+	return rows
+}
+
 func resourceValue(r *api.Resource, get func(api.Resource) string) string {
 	if r == nil {
 		return "-"
