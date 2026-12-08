@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -69,10 +71,15 @@ func newDatabaseListCmd(g *Globals, engine string) *cobra.Command {
 }
 
 func newDatabaseGetCmd(g *Globals, engine string) *cobra.Command {
-	return &cobra.Command{
+	var showPassword bool
+	cmd := &cobra.Command{
 		Use:   "get <name>",
-		Short: "Show details for one " + engine + " database, without the password",
-		Args:  cobra.ExactArgs(1),
+		Short: "Show details for one " + engine + " database",
+		Long: `Show details for the ` + engine + ` database <name>. ntzh hides the password
+unless you pass --show-password.`,
+		Example: `  ntzh db ` + engine + ` get main --project=acme
+  PW=$(ntzh db ` + engine + ` get main --project=acme --show-password --output=json | jq -r .password)`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, pslug, err := projectClient(cmd, g)
 			if err != nil {
@@ -82,6 +89,9 @@ func newDatabaseGetCmd(g *Globals, engine string) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if !showPassword {
+				d.Password = ""
+			}
 			p, err := output.NewPrinter(g.Output, cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -89,6 +99,8 @@ func newDatabaseGetCmd(g *Globals, engine string) *cobra.Command {
 			return p.Print(*d)
 		},
 	}
+	cmd.Flags().BoolVar(&showPassword, "show-password", false, "include the database password in the output")
+	return cmd
 }
 
 func newDatabaseCreateCmd(g *Globals, engine string) *cobra.Command {
@@ -165,14 +177,24 @@ Postgres also requires --user. --database defaults to the user name.
 }
 
 func newDatabaseDeleteCmd(g *Globals, engine string) *cobra.Command {
-	return &cobra.Command{
+	var yes bool
+	cmd := &cobra.Command{
 		Use:   "delete <name>",
 		Short: "Delete a " + engine + " database and all of its data",
 		Long: `Delete the ` + engine + ` database <name>. This also deletes its data.
-Deletion is asynchronous.`,
-		Example: `  ntzh db ` + engine + ` delete old --project=acme`,
+Deletion is asynchronous.
+
+Without --yes, ntzh asks for confirmation on stdin.`,
+		Example: `  ntzh db ` + engine + ` delete old --project=acme --yes`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if !yes {
+				fmt.Fprintf(cmd.OutOrStdout(), "Delete %s database %q and all of its data? [y/N] ", engine, args[0])
+				answer, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+				if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
+					return errors.New("delete not confirmed: answer y or pass --yes")
+				}
+			}
 			c, pslug, err := projectClient(cmd, g)
 			if err != nil {
 				return err
@@ -184,4 +206,6 @@ Deletion is asynchronous.`,
 			return nil
 		},
 	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "delete without asking for confirmation")
+	return cmd
 }

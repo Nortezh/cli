@@ -108,8 +108,52 @@ func TestDatabaseListGetDelete(t *testing.T) {
 	if err != nil || !strings.Contains(out, "pending") || strings.Contains(out, "s3cret") {
 		t.Fatalf("get toon: %v %q", err, out)
 	}
-	out, err = runPullSecret(t, routes, "", "db", "postgres", "delete", "main")
-	if err != nil || !strings.Contains(out, "deletion requested: main") {
-		t.Fatalf("delete: %v %q", err, out)
+	out, err = runPullSecret(t, routes, "", "db", "postgres", "get", "main", "--show-password", "--output", "json")
+	if err != nil || !strings.Contains(out, `"password": "s3cret"`) {
+		t.Fatalf("get --show-password json: %v %q", err, out)
+	}
+	out, err = runPullSecret(t, routes, "", "db", "postgres", "get", "main", "--show-password")
+	if err != nil || !strings.Contains(out, "s3cret") {
+		t.Fatalf("get --show-password toon: %v %q", err, out)
+	}
+}
+
+func TestDatabaseDeleteConfirm(t *testing.T) {
+	var deleted int
+	routes := map[string]func([]byte) string{
+		"db.postgres.delete": func(body []byte) string {
+			deleted++
+			if !strings.Contains(string(body), `"name":"main"`) {
+				return `{"ok":false,"error":{"code":"BAD"}}`
+			}
+			return `{"ok":true,"result":{}}`
+		},
+	}
+	cases := []struct {
+		name    string
+		stdin   string
+		args    []string
+		wantErr bool
+	}{
+		{"yes flag", "", []string{"--yes"}, false},
+		{"short flag", "", []string{"-y"}, false},
+		{"answer y", "y\n", nil, false},
+		{"answer no", "n\n", nil, true},
+		{"no stdin", "", nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			deleted = 0
+			out, err := runPullSecret(t, routes, tc.stdin, append([]string{"db", "postgres", "delete", "main"}, tc.args...)...)
+			if tc.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "not confirmed") || deleted != 0 {
+					t.Fatalf("err = %v, deleted = %d", err, deleted)
+				}
+				return
+			}
+			if err != nil || deleted != 1 || !strings.Contains(out, "deletion requested: main") {
+				t.Fatalf("delete: %v %q deleted=%d", err, out, deleted)
+			}
+		})
 	}
 }

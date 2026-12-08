@@ -290,8 +290,8 @@ type Database struct {
 	LastDeployedAt *time.Time `json:"lastDeployedAt"`
 }
 
-// DatabaseDetail mirrors db.<engine>.get. The backend also sends the
-// password; there is deliberately no field for it, so it is never printed.
+// DatabaseDetail mirrors db.<engine>.get. The backend sends the password in
+// plain text; the CLI clears Password unless the user passes --show-password.
 type DatabaseDetail struct {
 	Database
 	CPU         float64 `json:"cpu"`
@@ -299,4 +299,5 @@ type DatabaseDetail struct {
 	StorageSize int64   `json:"storageSize"`
 	User        string  `json:"user"`
 	DBName      string  `json:"database"`
+	Password    string  `json:"password,omitempty"`
 }

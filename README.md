@@ -289,11 +289,11 @@ it again.
 
 ```sh
 ntzh database postgres list --project=<project>          # alias: ntzh db ...
-ntzh database postgres get <name> --project=<project>
+ntzh database postgres get <name> --project=<project> [--show-password]
 ntzh database postgres create <name> --project=<project> --location=<location> \
   --user=<user> [--database=<db>] [--version=16|18] \
   --cpu=<cores> --memory=<MiB> --storage=<MB> --password-stdin
-ntzh database postgres delete <name> --project=<project>
+ntzh database postgres delete <name> --project=<project> [--yes]
 
 ntzh database redis list|get|delete ...                  # same as postgres
 ntzh database redis create <name> --project=<project> --location=<location> \
@@ -302,8 +302,17 @@ ntzh database redis create <name> --project=<project> --location=<location> \
 
 `create` reads the password from `--password-stdin`, `--password` or
 `NTZH_DB_PASSWORD`, in that order. Provisioning is asynchronous: run `get` until
-`STATUS` is `ready`. `ENDPOINT` is empty until then. ntzh never prints the
-password, also with `--output=json`. `delete` also deletes all data.
+`STATUS` is `ready`. `ENDPOINT` is empty until then.
+
+`get` hides the password. `--show-password` adds it to the output, for example
+to pass it to another command:
+
+```sh
+PW=$(ntzh db postgres get main --project=acme --show-password --output=json | jq -r .password)
+```
+
+`delete` also deletes all data. It asks for confirmation on stdin. Pass `--yes`
+(`-y`) to skip the question, for example in scripts.
 
 ### Pull secrets
 

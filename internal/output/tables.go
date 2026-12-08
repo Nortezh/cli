@@ -359,6 +359,9 @@ func databaseDetailRows(d api.DatabaseDetail) [][]string {
 	if d.DBName != "" {
 		rows = append(rows, []string{"DATABASE", d.DBName})
 	}
+	if d.Password != "" {
+		rows = append(rows, []string{"PASSWORD", d.Password})
+	}
 	if d.FailureMessage != "" {
 		rows = append(rows, []string{"FAILURE", d.FailureMessage})
 	}
