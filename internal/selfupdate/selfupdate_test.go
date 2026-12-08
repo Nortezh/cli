@@ -1,6 +1,12 @@
 package selfupdate
 
-import "testing"
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
 
 func TestNewer(t *testing.T) {
 	cases := []struct {
@@ -42,5 +48,18 @@ func TestArchiveName(t *testing.T) {
 			t.Errorf("archiveName(%q,%q,%q) = (%q,%v), want (%q,%v)",
 				c.tag, c.goos, c.goarch, name, isZip, c.wantName, c.wantZip)
 		}
+	}
+}
+
+func TestApplyAssetNotFound(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	old := downloadBase
+	downloadBase = srv.URL
+	defer func() { downloadBase = old }()
+
+	err := Apply(context.Background(), "v9.9.9")
+	if err == nil || !strings.Contains(err.Error(), "may still be building") {
+		t.Fatalf("Apply() error = %v, want a 'may still be building' message", err)
 	}
 }

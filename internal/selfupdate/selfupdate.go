@@ -26,6 +26,9 @@ const (
 	latestURL = "https://api.github.com/repos/" + repo + "/releases/latest"
 )
 
+// downloadBase is a variable so tests can point Apply at a local server.
+var downloadBase = "https://github.com"
+
 // Release is the subset of the GitHub release payload the CLI needs.
 type Release struct {
 	TagName string `json:"tag_name"`
@@ -85,7 +88,7 @@ func Newer(current, remote string) bool {
 // the ntzh binary, and atomically replaces the running executable.
 func Apply(ctx context.Context, tag string) error {
 	name, isZip := archiveName(tag, runtime.GOOS, runtime.GOARCH)
-	url := fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", repo, tag, name)
+	url := fmt.Sprintf("%s/%s/releases/download/%s/%s", downloadBase, repo, tag, name)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -96,6 +99,11 @@ func Apply(ctx context.Context, tag string) error {
 		return fmt.Errorf("download %s: %w", name, err)
 	}
 	defer resp.Body.Close()
+	// GitHub publishes the release before the workflow uploads its assets, and
+	// new assets can return 404 for a few minutes after the upload.
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("release %s is not ready to download. It may still be building. Try again in a few minutes", tag)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("download %s returned %d", name, resp.StatusCode)
 	}
