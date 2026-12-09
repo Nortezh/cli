@@ -64,6 +64,9 @@ func deploymentDetailRows(d api.DeploymentDetail) [][]string {
 	if d.PullSecret != "" {
 		rows = append(rows, []string{"PULL_SECRET", d.PullSecret})
 	}
+	if d.Disk != nil && d.Disk.Name != "" {
+		rows = append(rows, []string{"DISK", diskMountLabel(*d.Disk)})
+	}
 	if len(d.Command) > 0 {
 		rows = append(rows, []string{"COMMAND", strings.Join(d.Command, " ")})
 	}
@@ -414,4 +417,57 @@ func databaseEndpoint(d api.Database) string {
 		return "-"
 	}
 	return d.Host + ":" + d.Port
+}
+
+// diskMountLabel uses the --disk flag format: name:/mount/path[:subpath].
+func diskMountLabel(m api.DiskMount) string {
+	s := m.Name + ":" + m.MountPath
+	if m.SubPath != "" {
+		s += ":" + m.SubPath
+	}
+	return s
+}
+
+func diskHeaders() []string {
+	return []string{"NAME", "LOCATION", "SIZE", "USED", "STATUS", "CREATED_AT"}
+}
+
+func diskRow(d api.Disk) []string {
+	return []string{
+		d.Name,
+		d.Location,
+		fmt.Sprintf("%dMB", d.Size),
+		fmt.Sprintf("%dMB", d.UsedSize),
+		diskStatus(d.ActionStatus),
+		d.CreatedAt.Format("2006-01-02 15:04"),
+	}
+}
+
+func diskDetailRows(d api.DiskDetail) [][]string {
+	bound := make([]string, 0, len(d.BindingDeployments))
+	for _, b := range d.BindingDeployments {
+		bound = append(bound, b.Name+" ("+diskMountLabel(api.DiskMount{Name: d.Name, MountPath: b.MountPath, SubPath: b.SubPath})+")")
+	}
+	return [][]string{
+		{"NAME", d.Name},
+		{"PROJECT", d.Project},
+		{"LOCATION", d.Location},
+		{"SIZE", fmt.Sprintf("%dMB", d.Size)},
+		{"USED", fmt.Sprintf("%dMB", d.UsedSize)},
+		{"STATUS", diskStatus(d.ActionStatus)},
+		{"BINDING_DEPLOYMENTS", strings.Join(bound, ", ")},
+		{"CREATED_AT", d.CreatedAt.Format("2006-01-02 15:04")},
+		{"UPDATED_AT", d.UpdatedAt.Format("2006-01-02 15:04")},
+	}
+}
+
+func diskStatus(s int) string {
+	switch s {
+	case 1:
+		return "pending"
+	case 2:
+		return "success"
+	default:
+		return strconv.Itoa(s)
+	}
 }

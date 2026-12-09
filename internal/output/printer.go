@@ -68,6 +68,8 @@ func (p *tablePrinter) Print(v any) error {
 		return p.printRows(deploymentDetailHeaders(), envGroupDetailRows(t))
 	case api.DatabaseDetail:
 		return p.printRows(deploymentDetailHeaders(), databaseDetailRows(t))
+	case api.DiskDetail:
+		return p.printRows(deploymentDetailHeaders(), diskDetailRows(t))
 	default:
 		return fmt.Errorf("table printer: unsupported type %T", v)
 	}
@@ -162,6 +164,12 @@ func tableRows(items any) ([]string, [][]string, error) {
 			rows = append(rows, databaseRow(it))
 		}
 		return databaseHeaders(), rows, nil
+	case []api.Disk:
+		rows := make([][]string, 0, len(v))
+		for _, it := range v {
+			rows = append(rows, diskRow(it))
+		}
+		return diskHeaders(), rows, nil
 	default:
 		return nil, nil, fmt.Errorf("table printer: unsupported type %T", items)
 	}

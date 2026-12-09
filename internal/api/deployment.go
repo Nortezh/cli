@@ -39,6 +39,7 @@ type CreateDeploymentOptions struct {
 	SecretEnvs []SecretEnv
 	Schedule   *string
 	PullSecret *string
+	Disk       *DiskMount
 	Logs       *DeploymentLogs
 	Command    []string
 	Args       []string
@@ -69,6 +70,7 @@ func (c *Client) CreateDeployment(ctx context.Context, project, location, name, 
 		SecretEnvs []SecretEnv       `json:"secretEnvs"`
 		Schedule   *string           `json:"schedule"`
 		PullSecret *string           `json:"pullSecret"`
+		Disk       *DiskMount        `json:"disk"`
 		Logs       *DeploymentLogs   `json:"logs"`
 		Command    []string          `json:"command"`
 		Args       []string          `json:"args"`
@@ -91,6 +93,7 @@ func (c *Client) CreateDeployment(ctx context.Context, project, location, name, 
 		SecretEnvs: opts.SecretEnvs,
 		Schedule:   opts.Schedule,
 		PullSecret: opts.PullSecret,
+		Disk:       opts.Disk,
 		Logs:       opts.Logs,
 		Command:    opts.Command,
 		Args:       opts.Args,
@@ -150,6 +153,7 @@ type DeployOptions struct {
 	EnvGroups  []string
 	SecretEnvs []SecretEnv
 	PullSecret *string
+	Disk       *DiskMount
 	Logs       *DeploymentLogs
 	Command    []string
 	Args       []string
@@ -178,6 +182,7 @@ func (c *Client) Deploy(ctx context.Context, project, location, name, image stri
 		EnvGroups  []string          `json:"envGroups"`
 		SecretEnvs []SecretEnv       `json:"secretEnvs"`
 		PullSecret *string           `json:"pullSecret"`
+		Disk       *DiskMount        `json:"disk"`
 		Logs       *DeploymentLogs   `json:"logs"`
 		Command    []string          `json:"command"`
 		Args       []string          `json:"args"`
@@ -200,6 +205,7 @@ func (c *Client) Deploy(ctx context.Context, project, location, name, image stri
 		EnvGroups:  opts.EnvGroups,
 		SecretEnvs: opts.SecretEnvs,
 		PullSecret: opts.PullSecret,
+		Disk:       opts.Disk,
 		Logs:       opts.Logs,
 		Command:    opts.Command,
 		Args:       opts.Args,
