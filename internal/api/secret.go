@@ -41,3 +41,30 @@ func (c *Client) CreateSecret(ctx context.Context, project, name, value string) 
 	}
 	return &out, nil
 }
+
+func (c *Client) AddSecretTarget(ctx context.Context, project, secretID, location string) (*SecretTarget, error) {
+	body := struct {
+		Project  string `json:"project"`
+		SecretID string `json:"secretId"`
+		Location string `json:"location"`
+	}{project, secretID, location}
+	var out SecretTarget
+	if err := c.Invoke(ctx, "secret.target.add", body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) ListSecretTargets(ctx context.Context, project, secretID string) ([]SecretTarget, error) {
+	body := struct {
+		Project  string `json:"project"`
+		SecretID string `json:"secretId"`
+	}{project, secretID}
+	var out struct {
+		Items []SecretTarget `json:"items"`
+	}
+	if err := c.Invoke(ctx, "secret.target.list", body, &out); err != nil {
+		return nil, err
+	}
+	return out.Items, nil
+}

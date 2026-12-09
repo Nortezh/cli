@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -222,10 +223,14 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 				opts.EnvGroups = groups
 			}
 			if len(secretRefs) > 0 {
-				opts.SecretEnvs, err = resolveSecretEnvs(cmd.Context(), c, pslug, secretRefs)
+				resolved, err := resolveSecretEnvs(cmd.Context(), c, pslug, secretRefs)
 				if err != nil {
 					return err
 				}
+				if err := prepareSecretEnvs(cmd.Context(), c, cmd.ErrOrStderr(), pslug, location, resolved); err != nil {
+					return err
+				}
+				opts.SecretEnvs = secretEnvBindings(resolved)
 			}
 			if cmd.Flags().Changed("port") {
 				opts.Port = &port
@@ -452,10 +457,14 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 			case clearSecrets:
 				opts.SecretEnvs = []api.SecretEnv{}
 			case len(secretRefs) > 0:
-				opts.SecretEnvs, err = resolveSecretEnvs(cmd.Context(), c, pslug, secretRefs)
+				resolved, err := resolveSecretEnvs(cmd.Context(), c, pslug, secretRefs)
 				if err != nil {
 					return err
 				}
+				if err := prepareSecretEnvs(cmd.Context(), c, cmd.ErrOrStderr(), pslug, loc, resolved); err != nil {
+					return err
+				}
+				opts.SecretEnvs = secretEnvBindings(resolved)
 			}
 			if cmd.Flags().Changed("port") {
 				opts.Port = &port
@@ -623,8 +632,9 @@ func parseSetEnv(pairs []string) (map[string]string, error) {
 }
 
 type secretEnvRef struct {
-	EnvName string
-	Secret  string
+	EnvName  string
+	Secret   string
+	SecretID string
 }
 
 // The backend checks these limits only on the legacy mountData field, not on
@@ -716,7 +726,7 @@ func secretEnvConflict(env map[string]string, refs []secretEnvRef) error {
 
 // resolveSecretEnvs maps secret names to ids via secret.list. The value is
 // never fetched.
-func resolveSecretEnvs(ctx context.Context, c *api.Client, project string, refs []secretEnvRef) ([]api.SecretEnv, error) {
+func resolveSecretEnvs(ctx context.Context, c *api.Client, project string, refs []secretEnvRef) ([]secretEnvRef, error) {
 	listed, err := c.ListSecrets(ctx, project)
 	if err != nil {
 		return nil, err
@@ -728,15 +738,80 @@ func resolveSecretEnvs(ctx context.Context, c *api.Client, project string, refs 
 			ids[name] = s.ID
 		}
 	}
-	out := make([]api.SecretEnv, 0, len(refs))
+	out := make([]secretEnvRef, 0, len(refs))
 	for _, ref := range refs {
 		id, ok := ids[ref.Secret]
 		if !ok || id == "" {
 			return nil, fmt.Errorf("secret %q not found", ref.Secret)
 		}
-		out = append(out, api.SecretEnv{EnvName: ref.EnvName, SecretID: id})
+		ref.SecretID = id
+		out = append(out, ref)
 	}
 	return out, nil
+}
+
+func secretEnvBindings(refs []secretEnvRef) []api.SecretEnv {
+	out := make([]api.SecretEnv, 0, len(refs))
+	for _, ref := range refs {
+		out = append(out, api.SecretEnv{EnvName: ref.EnvName, SecretID: ref.SecretID})
+	}
+	return out
+}
+
+var (
+	secretSyncInterval = 2 * time.Second
+	secretSyncTimeout  = 2 * time.Minute
+)
+
+func prepareSecretEnvs(ctx context.Context, c *api.Client, w io.Writer, project, location string, refs []secretEnvRef) error {
+	done := make(map[string]bool, len(refs))
+	for _, ref := range refs {
+		if done[ref.SecretID] {
+			continue
+		}
+		done[ref.SecretID] = true
+		t, err := c.AddSecretTarget(ctx, project, ref.SecretID, location)
+		if err != nil {
+			return fmt.Errorf("prepare secret %q at %s: %w", ref.Secret, location, err)
+		}
+		if t.Ready() {
+			continue
+		}
+		fmt.Fprintf(w, "preparing secret %s at %s...\n", ref.Secret, location)
+		if err := waitSecretTarget(ctx, c, project, ref.SecretID, ref.Secret, location); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func waitSecretTarget(ctx context.Context, c *api.Client, project, secretID, name, location string) error {
+	deadline := time.Now().Add(secretSyncTimeout)
+	var last api.SecretTarget
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(secretSyncInterval):
+		}
+		targets, err := c.ListSecretTargets(ctx, project, secretID)
+		if err != nil {
+			return err
+		}
+		for _, t := range targets {
+			if strings.EqualFold(t.Location, location) {
+				last = t
+			}
+		}
+		if last.Ready() {
+			return nil
+		}
+	}
+	msg := fmt.Sprintf("secret %q is not ready at %s after %s (status=%s", name, location, secretSyncTimeout, last.Status)
+	if last.LastErrorCode != "" {
+		msg += ", error=" + last.LastErrorCode
+	}
+	return fmt.Errorf("%s); run the command again later", msg)
 }
 
 func newDeploymentRollbackCmd(g *Globals) *cobra.Command {

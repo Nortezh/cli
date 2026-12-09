@@ -178,6 +178,28 @@ type Secret struct {
 	Name string `json:"name"`
 }
 
+type SecretTarget struct {
+	SecretID          string             `json:"secretId"`
+	Location          string             `json:"location"`
+	DesiredRevision   int                `json:"desiredRevision"`
+	ConfirmedRevision *int               `json:"confirmedRevision,omitempty"`
+	Status            SecretTargetStatus `json:"status"`
+	LastErrorCode     string             `json:"lastErrorCode,omitempty"`
+}
+
+type SecretTargetStatus string
+
+const (
+	SecretTargetPending SecretTargetStatus = "pending"
+	SecretTargetSynced  SecretTargetStatus = "synced"
+	SecretTargetFailed  SecretTargetStatus = "failed"
+	SecretTargetDeleted SecretTargetStatus = "deleted"
+)
+
+func (t SecretTarget) Ready() bool {
+	return t.Status == SecretTargetSynced && t.ConfirmedRevision != nil && *t.ConfirmedRevision == t.DesiredRevision
+}
+
 // SecretEnv binds one deployment env key to a secret id (not the secret name).
 type SecretEnv struct {
 	EnvName  string `json:"envName"`

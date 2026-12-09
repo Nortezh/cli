@@ -204,7 +204,10 @@ unchanged.
 
 `--secret-env KEY=SECRET` binds an env key to a project secret by name. The
 secret must already exist (`ntzh secret create`); the flag does not create
-one. On `deploy` it replaces every secret binding; `--clear-secret-envs`
+one. Before the deploy, the CLI syncs each bound secret to the deployment's
+location and waits until it is ready (up to 2 minutes; it prints
+`preparing secret <name> at <location>...` to stderr while it waits).
+On `deploy` it replaces every secret binding; `--clear-secret-envs`
 removes them all. Omit both to keep the current bindings. The same key cannot
 also be a plain env value. `deployment get` shows the secret name and state
 (`secret_env.KEY`), never the secret value.
