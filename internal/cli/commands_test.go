@@ -276,8 +276,9 @@ func TestDeploymentDeploy_SecretEnvs(t *testing.T) {
 				"project.list": func([]byte) string {
 					return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
 				},
-				"secret.list":    func([]byte) string { return secrets },
-				"deployment.get": getWebDeployment,
+				"secret.list":       func([]byte) string { return secrets },
+				"secret.target.add": func([]byte) string { return readySecretTarget },
+				"deployment.get":    getWebDeployment,
 				"deployment.deploy": func(body []byte) string {
 					_ = json.Unmarshal(body, &seen)
 					return `{"ok":true,"result":null}`
@@ -294,6 +295,230 @@ func TestDeploymentDeploy_SecretEnvs(t *testing.T) {
 			}
 			if !reflect.DeepEqual(seen["secretEnvs"], tc.want) {
 				t.Fatalf("secretEnvs = %#v, want %#v", seen["secretEnvs"], tc.want)
+			}
+		})
+	}
+}
+
+const (
+	secretList          = `{"ok":true,"result":{"items":[{"id":"99","name":"db-password"}],"paginate":{"next":false}}}`
+	readySecretTarget   = `{"ok":true,"result":{"secretId":"99","location":"bkk-1","desiredRevision":1,"confirmedRevision":1,"status":"synced","lastErrorCode":""}}`
+	pendingSecretTarget = `{"ok":true,"result":{"secretId":"99","location":"bkk-1","desiredRevision":1,"status":"pending"}}`
+)
+
+// fastSecretSync shrinks the secret sync poll interval and timeout.
+func fastSecretSync(t *testing.T, timeout time.Duration) {
+	t.Helper()
+	interval, oldTimeout := secretSyncInterval, secretSyncTimeout
+	secretSyncInterval, secretSyncTimeout = time.Millisecond, timeout
+	t.Cleanup(func() { secretSyncInterval, secretSyncTimeout = interval, oldTimeout })
+}
+
+func TestDeploymentDeploy_SecretEnvWaitsForSync(t *testing.T) {
+	_ = setupAuthed(t)
+	t.Setenv("NTZH_LOCATION", "bkk-1")
+	fastSecretSync(t, 5*time.Second)
+	var added map[string]any
+	lists := 0
+	deployed := false
+	srv := newFakeBackend(t, map[string]func([]byte) string{
+		"project.list": func([]byte) string {
+			return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
+		},
+		"secret.list":    func([]byte) string { return secretList },
+		"deployment.get": getWebDeployment,
+		"secret.target.add": func(body []byte) string {
+			_ = json.Unmarshal(body, &added)
+			return pendingSecretTarget
+		},
+		"secret.target.list": func([]byte) string {
+			lists++
+			if lists == 1 {
+				return `{"ok":true,"result":{"items":[{"secretId":"99","location":"bkk-1","desiredRevision":1,"status":"pending"}]}}`
+			}
+			return `{"ok":true,"result":{"items":[{"secretId":"99","location":"bkk-1","desiredRevision":1,"confirmedRevision":1,"status":"synced"}]}}`
+		},
+		"deployment.deploy": func([]byte) string {
+			deployed = true
+			return `{"ok":true,"result":null}`
+		},
+	})
+
+	cmd := NewRootCmd("test", "none", "unknown")
+	cmd.SetArgs([]string{"deployment", "deploy", "web", "--server", srv.URL, "--project", "alpha",
+		"--image", "img:2", "--secret-env", "DB_PASSWORD=db-password"})
+	cmd.SetOut(&bytes.Buffer{})
+	var stderr bytes.Buffer
+	cmd.SetErr(&stderr)
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if !deployed {
+		t.Fatal("deploy did not run")
+	}
+	if added["project"] != "p-slug" || added["secretId"] != "99" || added["location"] != "bkk-1" {
+		t.Fatalf("secret.target.add body: %v", added)
+	}
+	if lists != 2 {
+		t.Fatalf("secret.target.list calls = %d, want 2", lists)
+	}
+	if !strings.Contains(stderr.String(), "preparing secret db-password at bkk-1") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestDeploymentDeploy_SecretEnvSyncTimeout(t *testing.T) {
+	_ = setupAuthed(t)
+	t.Setenv("NTZH_LOCATION", "bkk-1")
+	fastSecretSync(t, 20*time.Millisecond)
+	deployed := false
+	srv := newFakeBackend(t, map[string]func([]byte) string{
+		"project.list": func([]byte) string {
+			return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
+		},
+		"secret.list":       func([]byte) string { return secretList },
+		"deployment.get":    getWebDeployment,
+		"secret.target.add": func([]byte) string { return pendingSecretTarget },
+		"secret.target.list": func([]byte) string {
+			return `{"ok":true,"result":{"items":[{"secretId":"99","location":"bkk-1","desiredRevision":1,"status":"failed","lastErrorCode":"SYNC_ERROR"}]}}`
+		},
+		"deployment.deploy": func([]byte) string {
+			deployed = true
+			return `{"ok":true,"result":null}`
+		},
+	})
+
+	cmd := NewRootCmd("test", "none", "unknown")
+	cmd.SetArgs([]string{"deployment", "deploy", "web", "--server", srv.URL, "--project", "alpha",
+		"--image", "img:2", "--secret-env", "DB_PASSWORD=db-password"})
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), "is not ready at bkk-1") || !strings.Contains(err.Error(), "SYNC_ERROR") {
+		t.Fatalf("error = %v", err)
+	}
+	if deployed {
+		t.Fatal("deploy ran")
+	}
+}
+
+func TestDeploymentDeploy_SecretEnvSameSecretAddedOnce(t *testing.T) {
+	_ = setupAuthed(t)
+	t.Setenv("NTZH_LOCATION", "bkk-1")
+	adds := 0
+	var seen map[string]any
+	srv := newFakeBackend(t, map[string]func([]byte) string{
+		"project.list": func([]byte) string {
+			return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
+		},
+		"secret.list":    func([]byte) string { return secretList },
+		"deployment.get": getWebDeployment,
+		"secret.target.add": func([]byte) string {
+			adds++
+			return readySecretTarget
+		},
+		"deployment.deploy": func(body []byte) string {
+			_ = json.Unmarshal(body, &seen)
+			return `{"ok":true,"result":null}`
+		},
+	})
+
+	cmd := NewRootCmd("test", "none", "unknown")
+	cmd.SetArgs([]string{"deployment", "deploy", "web", "--server", srv.URL, "--project", "alpha",
+		"--image", "img:2", "--secret-env", "DB_PASSWORD=db-password", "--secret-env", "PGPASSWORD=db-password"})
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if adds != 1 {
+		t.Fatalf("secret.target.add calls = %d, want 1", adds)
+	}
+	if got, ok := seen["secretEnvs"].([]any); !ok || len(got) != 2 {
+		t.Fatalf("secretEnvs = %#v", seen["secretEnvs"])
+	}
+}
+
+func TestDeploymentCreate_SecretEnvPreparesTarget(t *testing.T) {
+	_ = setupAuthed(t)
+	var calls []string
+	var added map[string]any
+	srv := newFakeBackend(t, map[string]func([]byte) string{
+		"project.list": func([]byte) string {
+			return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
+		},
+		"secret.list": func([]byte) string { return secretList },
+		"secret.target.add": func(body []byte) string {
+			calls = append(calls, "secret.target.add")
+			_ = json.Unmarshal(body, &added)
+			return readySecretTarget
+		},
+		"deployment.create": func([]byte) string {
+			calls = append(calls, "deployment.create")
+			return `{"ok":true,"result":null}`
+		},
+	})
+
+	cmd := NewRootCmd("test", "none", "unknown")
+	cmd.SetArgs([]string{"deployment", "create", "web", "--server", srv.URL, "--project", "alpha",
+		"--location", "bkk-1", "--image", "img:1", "--secret-env", "DB_PASSWORD=db-password"})
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if want := []string{"secret.target.add", "deployment.create"}; !reflect.DeepEqual(calls, want) {
+		t.Fatalf("calls = %v, want %v", calls, want)
+	}
+	if added["project"] != "p-slug" || added["secretId"] != "99" || added["location"] != "bkk-1" {
+		t.Fatalf("secret.target.add body: %v", added)
+	}
+}
+
+func TestDeploymentDeploy_NoSecretEnvSkipsPrepare(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"clear", []string{"--clear-secret-envs"}},
+		{"omit", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_ = setupAuthed(t)
+			t.Setenv("NTZH_LOCATION", "bkk-1")
+			added := false
+			deployed := false
+			srv := newFakeBackend(t, map[string]func([]byte) string{
+				"project.list": func([]byte) string {
+					return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
+				},
+				"secret.list":    func([]byte) string { return secretList },
+				"deployment.get": getWebDeployment,
+				"secret.target.add": func([]byte) string {
+					added = true
+					return readySecretTarget
+				},
+				"deployment.deploy": func([]byte) string {
+					deployed = true
+					return `{"ok":true,"result":null}`
+				},
+			})
+
+			cmd := NewRootCmd("test", "none", "unknown")
+			args := append([]string{"deployment", "deploy", "web",
+				"--server", srv.URL, "--project", "alpha", "--image", "img:2"}, tc.args...)
+			cmd.SetArgs(args)
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetErr(&bytes.Buffer{})
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("execute: %v", err)
+			}
+			if !deployed {
+				t.Fatal("deploy did not run")
+			}
+			if added {
+				t.Fatal("secret.target.add was called")
 			}
 		})
 	}
