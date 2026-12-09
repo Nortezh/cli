@@ -259,6 +259,29 @@ func TestPrinter_TOON_DeploymentDetail_SharedMemory(t *testing.T) {
 	}
 }
 
+func TestPrinter_TOON_DeploymentDetail_Disk(t *testing.T) {
+	cases := []struct {
+		disk *api.DiskMount
+		want string
+	}{
+		{&api.DiskMount{Name: "data", MountPath: "/data", SubPath: "pg"}, "  disk: data:/data:pg\n"},
+		{&api.DiskMount{Name: "data", MountPath: "/data"}, "  disk: data:/data\n"},
+		{&api.DiskMount{}, ""},
+		{nil, ""},
+	}
+	for _, tc := range cases {
+		var buf bytes.Buffer
+		p, _ := NewPrinter("toon", &buf)
+		if err := p.Print(api.DeploymentDetail{Name: "web", Disk: tc.disk}); err != nil {
+			t.Fatalf("Print: %v", err)
+		}
+		out := buf.String()
+		if tc.want == "" && strings.Contains(out, "disk:") || !strings.Contains(out, tc.want) {
+			t.Fatalf("disk %v: want %q in: %s", tc.disk, tc.want, out)
+		}
+	}
+}
+
 func TestPrinter_TOON_DeploymentDetail_Mounts(t *testing.T) {
 	var buf bytes.Buffer
 	p, _ := NewPrinter("toon", &buf)

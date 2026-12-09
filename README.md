@@ -164,6 +164,7 @@ ntzh deployment deploy <deployment> \
   [--pull-secret <name>] \
   [--command <elem> ...] [--clear-command] [--args <elem> ...] [--clear-args] \
   [--mount-file /abs/path=./local-file ...] [--remove-mount /abs/path ...] \
+  [--disk <name>:/abs/path[:subpath] | --disk ""] \
   [--cpu-request <qty>] [--cpu-limit <qty>] \
   [--memory-request <qty>] [--memory-limit <qty>] \
   [--port <n>] [--protocol <p>] [--internal=<bool>] \
@@ -249,6 +250,15 @@ secret mount files. `deployment get` shows one `MOUNT:/path` row per file
 (`mount./path` in TOON) with its size and first line, for example
 `312 bytes: server: …`. A secret file shows `(secret)`. Use `--output=json`
 to see the full content.
+
+`--disk <name>:/abs/path[:subpath]` on `create` and `deploy` mounts a disk
+(see [Disks](#disks)) at an absolute path in the container. The optional
+subpath is a relative path in the disk. On `deploy`, `--disk ""` unmounts the
+disk. A `deploy` without the flag keeps the current disk. `deployment get` shows it in the `DISK` row.
+
+```sh
+ntzh deployment deploy api --project=acme --image=img:v2 --disk data:/var/lib/app
+```
 
 `--cpu-request`, `--cpu-limit`, `--memory-request` and `--memory-limit` set
 CPU and memory on `create` and `deploy`. Values are Kubernetes quantities
@@ -344,6 +354,29 @@ PW=$(ntzh db postgres get main --project=acme --show-password --output=json | jq
 
 `delete` also deletes all data. It asks for confirmation on stdin. In scripts,
 pass `--yes` or `-y` to skip the question.
+
+### Disks
+
+A disk is persistent storage. Each disk belongs to one project and one
+location. Sizes are in MB.
+
+```sh
+ntzh disk list --project=<project>
+ntzh disk get <name> --project=<project>
+ntzh disk create <name> --project=<project> --location=<location> --size=<MB>
+ntzh disk update <name> --project=<project> --size=<MB>
+ntzh disk delete <name> --project=<project> [--yes]
+```
+
+The project's billing account must have the disk feature. If it does not,
+`create` and `update` fail with `ACCESS_DENIED`. Nortezh applies `create`,
+`update` and `delete` in the background, so run `get` until `STATUS` is
+`success`. `update` only grows a disk; a smaller size fails with
+`DISK_CANNOT_DECREASE_SIZE`.
+
+`delete` also deletes all data and asks for confirmation (`--yes` skips it).
+The backend does not check deployments that mount the disk with `--disk`, so
+unmount it first.
 
 ### Pull secrets
 

@@ -43,6 +43,7 @@ type DeploymentDetail struct {
 	EnvGroups        []string           `json:"envGroups"`
 	SecretEnvs       []SecretEnvBinding `json:"secretEnvs"`
 	PullSecret       string             `json:"pullSecret"`
+	Disk             *DiskMount         `json:"disk"`
 	Command          []string           `json:"command"`
 	Args             []string           `json:"args"`
 	Logs             *DeploymentLogs    `json:"logs"`
@@ -340,4 +341,39 @@ type DatabaseDetail struct {
 	User        string  `json:"user"`
 	DBName      string  `json:"database"`
 	Password    string  `json:"password,omitempty"`
+}
+
+// Disk is a persistent disk. Size and UsedSize are in MB. UsedSize is the
+// last collected sample. ActionStatus is 1 pending, 2 success.
+type Disk struct {
+	ID           string    `json:"id"`
+	Project      string    `json:"project"`
+	Location     string    `json:"location"`
+	Name         string    `json:"name"`
+	Size         int64     `json:"size"`
+	UsedSize     int64     `json:"usedSize"`
+	ActionStatus int       `json:"actionStatus"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
+// DiskDetail mirrors disk.get. The backend fills BindingDeployments only from
+// extraDiskMountData, so a deployment that mounts the disk with `disk` is not in it.
+type DiskDetail struct {
+	Disk
+	BindingDeployments []DiskBinding `json:"bindingDeployments"`
+}
+
+type DiskBinding struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	MountPath string `json:"mountPath"`
+	SubPath   string `json:"subPath"`
+}
+
+// DiskMount is the deployment `disk` field. An empty Name unmounts the disk.
+type DiskMount struct {
+	Name      string `json:"name"`
+	MountPath string `json:"mountPath"`
+	SubPath   string `json:"subPath"`
 }

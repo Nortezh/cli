@@ -78,6 +78,7 @@ Configuration precedence (highest first): flag > env > config file > default.
 	cmd.AddCommand(newDomainCmd(g))
 	cmd.AddCommand(newPullSecretCmd(g))
 	cmd.AddCommand(newDatabaseCmd(g))
+	cmd.AddCommand(newDiskCmd(g))
 	cmd.AddCommand(newSecretCmd(g))
 	cmd.AddCommand(newEnvGroupCmd(g))
 	cmd.AddCommand(newSkillCmd())

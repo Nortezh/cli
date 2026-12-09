@@ -157,6 +157,7 @@ func newDeploymentCreateCmd(g *Globals) *cobra.Command {
 		memReq     string
 		memLim     string
 		mountFile  []string
+		disk       string
 	)
 	cmd := &cobra.Command{
 		Use:   "create <name>",
@@ -171,6 +172,9 @@ InternalTCPService. CronJob also requires --schedule (cron expression).
 an absolute path in the container (repeatable). Each file must be less than
 10 KiB, and all files together less than 500 KiB.
 
+--disk name:/abs/mount/path[:subpath] mounts a disk (see 'ntzh disk') at an
+absolute path in the container.
+
 Use 'ntzh deployment deploy' for subsequent revisions.`,
 		Example: `  ntzh deployment create api --project=acme --location=bkk-1 --image=ghcr.io/acme/api:v1.0.0
   ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --port=8080 --min-replica=1 --max-replica=3
@@ -182,7 +186,8 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
   ntzh deployment create api --project=acme --location=bkk-1 --image=ghcr.io/acme/api:v1.0.0 --pull-secret=ghcr
   ntzh deployment create backoffice --project=acme --location=bkk-1 --image=img:v1 --command /app/backoffice --args serve --args=--port=8080
   ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --memory-request=512Mi --cpu-request=1
-  ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --mount-file /etc/app/config.yaml=./config.yaml`,
+  ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --mount-file /etc/app/config.yaml=./config.yaml
+  ntzh deployment create db --project=acme --location=bkk-1 --image=img:v1 --disk data:/var/lib/data:pg`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if image == "" {
@@ -206,6 +211,12 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 			if err != nil {
 				return err
 			}
+			opts := api.CreateDeploymentOptions{Type: dtype, Env: envMap, MountDataChanges: mounts}
+			if cmd.Flags().Changed("disk") {
+				if opts.Disk, err = parseDisk(disk); err != nil {
+					return err
+				}
+			}
 			name, err := requireProject(g.Project)
 			if err != nil {
 				return err
@@ -218,7 +229,6 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 			if err != nil {
 				return err
 			}
-			opts := api.CreateDeploymentOptions{Type: dtype, Env: envMap, MountDataChanges: mounts}
 			if groups := cleanStrings(envGroup); len(groups) > 0 {
 				opts.EnvGroups = groups
 			}
@@ -291,6 +301,7 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 	cmd.Flags().StringArrayVar(&command, "command", nil, "override the container command, one element per flag (repeatable, order kept)")
 	cmd.Flags().StringArrayVar(&cmdArgs, "args", nil, "override the container args, one element per flag (repeatable, order kept)")
 	cmd.Flags().StringArrayVar(&mountFile, "mount-file", nil, "mount a local file at an absolute container path, /abs/path=./local-file (repeatable)")
+	cmd.Flags().StringVar(&disk, "disk", "", "mount a disk, name:/abs/mount/path[:subpath] (see 'ntzh disk')")
 	addResourceFlags(cmd, &cpuReq, &cpuLim, &memReq, &memLim)
 	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
@@ -324,6 +335,7 @@ func newDeploymentDeployCmd(g *Globals) *cobra.Command {
 		memLim         string
 		mountFile      []string
 		removeMount    []string
+		disk           string
 	)
 	cmd := &cobra.Command{
 		Use:   "deploy <name>",
@@ -366,6 +378,10 @@ local file (repeatable). --remove-mount /abs/path removes a mounted file
 secret mount paths and sends them back, so secret files set in the web
 console are kept.
 
+--disk name:/abs/mount/path[:subpath] mounts a disk (see 'ntzh disk') and
+replaces the current disk mount. --disk "" unmounts the disk. Omit the flag
+to keep the current disk.
+
 Use 'ntzh deployment rollback' to revert if needed.
 
 If --location is omitted the CLI resolves it from 'deployment.list'.`,
@@ -381,7 +397,9 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
   ntzh deployment deploy backoffice --project=acme --image=img:v2 --clear-command --clear-args
   ntzh deployment deploy api --project=acme --image=img:v2 --memory-request=512Mi --cpu-request=1
   ntzh deployment deploy api --project=acme --image=img:v2 --memory-request=""
-  ntzh deployment deploy api --project=acme --image=img:v2 --mount-file /etc/app/config.yaml=./config.yaml --remove-mount /etc/app/old.yaml`,
+  ntzh deployment deploy api --project=acme --image=img:v2 --mount-file /etc/app/config.yaml=./config.yaml --remove-mount /etc/app/old.yaml
+  ntzh deployment deploy api --project=acme --image=img:v2 --disk data:/var/lib/app
+  ntzh deployment deploy api --project=acme --image=img:v2 --disk ""`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if image == "" {
@@ -418,6 +436,12 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 			if err != nil {
 				return err
 			}
+			var diskMount *api.DiskMount
+			if cmd.Flags().Changed("disk") {
+				if diskMount, err = parseDisk(disk); err != nil {
+					return err
+				}
+			}
 			name, err := requireProject(g.Project)
 			if err != nil {
 				return err
@@ -444,6 +468,7 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 			opts := api.DeployOptions{
 				AddEnv:               addEnv,
 				RemoveEnv:            removeEnv,
+				Disk:                 diskMount,
 				MountDataChanges:     append(mounts, removes...),
 				MountDataSecretPaths: current.MountDataSecretPaths,
 			}
@@ -531,6 +556,7 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 	cmd.Flags().BoolVar(&clearArgs, "clear-args", false, "remove the container args override")
 	cmd.Flags().StringArrayVar(&mountFile, "mount-file", nil, "set a mounted file from a local file, /abs/path=./local-file (repeatable)")
 	cmd.Flags().StringArrayVar(&removeMount, "remove-mount", nil, "remove the mounted file at an absolute container path (repeatable)")
+	cmd.Flags().StringVar(&disk, "disk", "", "mount a disk, name:/abs/mount/path[:subpath] (\"\" unmounts; omit to keep the current disk)")
 	addResourceFlags(cmd, &cpuReq, &cpuLim, &memReq, &memLim)
 	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
