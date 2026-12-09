@@ -132,7 +132,6 @@ func zipKV(headers, row []string) [][]string {
 	return out
 }
 
-// mountKeyPrefix rows carry a case-sensitive container path after the prefix.
 const mountKeyPrefix = "MOUNT:"
 
 // toonKey normalizes a column/field header to a TOON key: lowercased, with the

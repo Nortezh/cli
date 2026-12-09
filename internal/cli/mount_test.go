@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// The backend deletes stored secret mount files whose path is missing from
-// mountDataSecretPaths, so a plain image deploy must send them back.
 func TestDeploymentDeploy_KeepsMountDataSecretPaths(t *testing.T) {
 	t.Setenv("NTZH_LOCATION", "bkk-1")
 	var seen map[string]any
