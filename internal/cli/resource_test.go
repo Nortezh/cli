@@ -43,7 +43,7 @@ func TestDeploymentResourceFlags(t *testing.T) {
 			current, clearedMem},
 		{"deploy omit", "deployment.deploy",
 			[]string{"deployment", "deploy", "web", "--image", "img:2"},
-			"", nil},
+			current, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

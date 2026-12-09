@@ -57,6 +57,11 @@ type DeploymentDetail struct {
 	LogURL           string             `json:"logUrl"`
 	StatusURL        string             `json:"statusUrl"`
 	DeployedByEmail  string             `json:"deployedByEmail"`
+
+	// The backend shows
+	// "***" for paths in MountDataSecretPaths.
+	MountData            map[string]string   `json:"mountData"`
+	MountDataSecretPaths map[string]struct{} `json:"mountDataSecretPaths"`
 }
 
 // Memory returns the requested memory string ("Shared" when unset).
@@ -177,6 +182,19 @@ type Secret struct {
 type SecretEnv struct {
 	EnvName  string `json:"envName"`
 	SecretID string `json:"secretId"`
+}
+
+type MountChangeType string
+
+const (
+	MountSet    MountChangeType = "set"
+	MountRemove MountChangeType = "remove"
+)
+
+type MountDataChange struct {
+	Type  MountChangeType `json:"type"`
+	Key   string          `json:"key"`
+	Value string          `json:"value"`
 }
 
 // SecretEnvBinding is one deployment.get secretEnvs row. State is

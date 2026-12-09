@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -154,6 +155,7 @@ func newDeploymentCreateCmd(g *Globals) *cobra.Command {
 		cpuLim     string
 		memReq     string
 		memLim     string
+		mountFile  []string
 	)
 	cmd := &cobra.Command{
 		Use:   "create <name>",
@@ -163,6 +165,10 @@ func newDeploymentCreateCmd(g *Globals) *cobra.Command {
 Required: --image, --location.
 --type selects the workload kind: WebService (default), Worker, CronJob,
 InternalTCPService. CronJob also requires --schedule (cron expression).
+
+--mount-file /abs/path=./local-file mounts the content of a local file at
+an absolute path in the container (repeatable). Each file must be less than
+10 KiB, and all files together less than 500 KiB.
 
 Use 'ntzh deployment deploy' for subsequent revisions.`,
 		Example: `  ntzh deployment create api --project=acme --location=bkk-1 --image=ghcr.io/acme/api:v1.0.0
@@ -174,7 +180,8 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
   ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --env-group shared --env-group prod
   ntzh deployment create api --project=acme --location=bkk-1 --image=ghcr.io/acme/api:v1.0.0 --pull-secret=ghcr
   ntzh deployment create backoffice --project=acme --location=bkk-1 --image=img:v1 --command /app/backoffice --args serve --args=--port=8080
-  ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --memory-request=512Mi --cpu-request=1`,
+  ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --memory-request=512Mi --cpu-request=1
+  ntzh deployment create api --project=acme --location=bkk-1 --image=img:v1 --mount-file /etc/app/config.yaml=./config.yaml`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if image == "" {
@@ -194,6 +201,10 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 			if err := secretEnvConflict(envMap, secretRefs); err != nil {
 				return err
 			}
+			mounts, err := parseMountFiles(mountFile)
+			if err != nil {
+				return err
+			}
 			name, err := requireProject(g.Project)
 			if err != nil {
 				return err
@@ -206,7 +217,7 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 			if err != nil {
 				return err
 			}
-			opts := api.CreateDeploymentOptions{Type: dtype, Env: envMap}
+			opts := api.CreateDeploymentOptions{Type: dtype, Env: envMap, MountDataChanges: mounts}
 			if groups := cleanStrings(envGroup); len(groups) > 0 {
 				opts.EnvGroups = groups
 			}
@@ -274,6 +285,7 @@ Use 'ntzh deployment deploy' for subsequent revisions.`,
 	cmd.Flags().StringVar(&pullSecret, "pull-secret", "", "pull secret for a private registry image, in the same location (see 'ntzh pull-secret')")
 	cmd.Flags().StringArrayVar(&command, "command", nil, "override the container command, one element per flag (repeatable, order kept)")
 	cmd.Flags().StringArrayVar(&cmdArgs, "args", nil, "override the container args, one element per flag (repeatable, order kept)")
+	cmd.Flags().StringArrayVar(&mountFile, "mount-file", nil, "mount a local file at an absolute container path, /abs/path=./local-file (repeatable)")
 	addResourceFlags(cmd, &cpuReq, &cpuLim, &memReq, &memLim)
 	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
@@ -305,6 +317,8 @@ func newDeploymentDeployCmd(g *Globals) *cobra.Command {
 		cpuLim         string
 		memReq         string
 		memLim         string
+		mountFile      []string
+		removeMount    []string
 	)
 	cmd := &cobra.Command{
 		Use:   "deploy <name>",
@@ -340,6 +354,13 @@ resource flags keep their current values. An empty value clears that field
 (memory request 0 or empty is Shared). The current backend stores
 --memory-limit but does not apply a memory limit to the workload.
 
+--mount-file /abs/path=./local-file sets the content of a mounted file from a
+local file (repeatable). --remove-mount /abs/path removes a mounted file
+(repeatable). Other mounted files are kept. Each file must be less than
+10 KiB, and all files together less than 500 KiB. The CLI reads the current
+secret mount paths and sends them back, so secret files set in the web
+console are kept.
+
 Use 'ntzh deployment rollback' to revert if needed.
 
 If --location is omitted the CLI resolves it from 'deployment.list'.`,
@@ -354,7 +375,8 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
   ntzh deployment deploy backoffice --project=acme --image=img:v2 --command /app/backoffice --args serve --args=--port=8080
   ntzh deployment deploy backoffice --project=acme --image=img:v2 --clear-command --clear-args
   ntzh deployment deploy api --project=acme --image=img:v2 --memory-request=512Mi --cpu-request=1
-  ntzh deployment deploy api --project=acme --image=img:v2 --memory-request=""`,
+  ntzh deployment deploy api --project=acme --image=img:v2 --memory-request=""
+  ntzh deployment deploy api --project=acme --image=img:v2 --mount-file /etc/app/config.yaml=./config.yaml --remove-mount /etc/app/old.yaml`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if image == "" {
@@ -383,6 +405,14 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 			if err := secretEnvConflict(addEnv, secretRefs); err != nil {
 				return err
 			}
+			mounts, err := parseMountFiles(mountFile)
+			if err != nil {
+				return err
+			}
+			removes, err := parseRemoveMounts(removeMount, mounts)
+			if err != nil {
+				return err
+			}
 			name, err := requireProject(g.Project)
 			if err != nil {
 				return err
@@ -399,7 +429,19 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 			if err != nil {
 				return err
 			}
-			opts := api.DeployOptions{AddEnv: addEnv, RemoveEnv: removeEnv}
+			current, err := c.GetDeployment(cmd.Context(), pslug, loc, args[0])
+			if err != nil {
+				return err
+			}
+			for _, r := range removes {
+				delete(current.MountDataSecretPaths, r.Key)
+			}
+			opts := api.DeployOptions{
+				AddEnv:               addEnv,
+				RemoveEnv:            removeEnv,
+				MountDataChanges:     append(mounts, removes...),
+				MountDataSecretPaths: current.MountDataSecretPaths,
+			}
 			switch {
 			case clearEnvGroups:
 				opts.EnvGroups = []string{}
@@ -448,15 +490,7 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 			case cmd.Flags().Changed("args"):
 				opts.Args = cmdArgs
 			}
-			var currentRes *api.Resource
-			if resourceFlagsChanged(cmd) {
-				d, err := c.GetDeployment(cmd.Context(), pslug, loc, args[0])
-				if err != nil {
-					return err
-				}
-				currentRes = d.Resources
-			}
-			res, err := resourceFromFlags(cmd, cpuReq, cpuLim, memReq, memLim, currentRes)
+			res, err := resourceFromFlags(cmd, cpuReq, cpuLim, memReq, memLim, current.Resources)
 			if err != nil {
 				return err
 			}
@@ -486,6 +520,8 @@ If --location is omitted the CLI resolves it from 'deployment.list'.`,
 	cmd.Flags().BoolVar(&clearCommand, "clear-command", false, "remove the container command override")
 	cmd.Flags().StringArrayVar(&cmdArgs, "args", nil, "replace the container args, one element per flag (repeatable, order kept)")
 	cmd.Flags().BoolVar(&clearArgs, "clear-args", false, "remove the container args override")
+	cmd.Flags().StringArrayVar(&mountFile, "mount-file", nil, "set a mounted file from a local file, /abs/path=./local-file (repeatable)")
+	cmd.Flags().StringArrayVar(&removeMount, "remove-mount", nil, "remove the mounted file at an absolute container path (repeatable)")
 	addResourceFlags(cmd, &cpuReq, &cpuLim, &memReq, &memLim)
 	addLogsFlags(cmd, &logs, &logRetain)
 	return cmd
@@ -589,6 +625,61 @@ func parseSetEnv(pairs []string) (map[string]string, error) {
 type secretEnvRef struct {
 	EnvName string
 	Secret  string
+}
+
+// The backend checks these limits only on the legacy mountData field, not on
+// mountDataChanges, so the CLI checks them.
+const (
+	maxMountFileSize  = 10 * 1024
+	maxMountTotalSize = 500 * 1024
+)
+
+func parseMountFiles(pairs []string) ([]api.MountDataChange, error) {
+	var out []api.MountDataChange
+	seen := make(map[string]struct{}, len(pairs))
+	total := 0
+	for _, kv := range pairs {
+		path, file, ok := strings.Cut(kv, "=")
+		if !ok || file == "" {
+			return nil, fmt.Errorf("--mount-file: expected /abs/path=./local-file, got %q", kv)
+		}
+		if !strings.HasPrefix(path, "/") {
+			return nil, fmt.Errorf("--mount-file: path %q must be absolute", path)
+		}
+		if _, dup := seen[path]; dup {
+			return nil, fmt.Errorf("--mount-file: duplicate path %q", path)
+		}
+		seen[path] = struct{}{}
+		b, err := os.ReadFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("--mount-file: %w", err)
+		}
+		if len(b) >= maxMountFileSize {
+			return nil, fmt.Errorf("--mount-file: %s is %d bytes, must be less than 10 KiB", file, len(b))
+		}
+		total += len(b)
+		out = append(out, api.MountDataChange{Type: api.MountSet, Key: path, Value: string(b)})
+	}
+	if total >= maxMountTotalSize {
+		return nil, fmt.Errorf("--mount-file: files are %d bytes in total, must be less than 500 KiB", total)
+	}
+	return out, nil
+}
+
+func parseRemoveMounts(paths []string, sets []api.MountDataChange) ([]api.MountDataChange, error) {
+	var out []api.MountDataChange
+	for _, path := range paths {
+		if !strings.HasPrefix(path, "/") {
+			return nil, fmt.Errorf("--remove-mount: path %q must be absolute", path)
+		}
+		for _, s := range sets {
+			if s.Key == path {
+				return nil, fmt.Errorf("path %q cannot be both set with --mount-file and removed with --remove-mount", path)
+			}
+		}
+		out = append(out, api.MountDataChange{Type: api.MountRemove, Key: path})
+	}
+	return out, nil
 }
 
 // parseSecretEnv parses KEY=SECRET pairs. The secret name is lowercased to

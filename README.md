@@ -163,6 +163,7 @@ ntzh deployment deploy <deployment> \
   [--secret-env KEY=SECRET ...] [--clear-secret-envs] \
   [--pull-secret <name>] \
   [--command <elem> ...] [--clear-command] [--args <elem> ...] [--clear-args] \
+  [--mount-file /abs/path=./local-file ...] [--remove-mount /abs/path ...] \
   [--cpu-request <qty>] [--cpu-limit <qty>] \
   [--memory-request <qty>] [--memory-limit <qty>] \
   [--port <n>] [--protocol <p>] [--internal=<bool>] \
@@ -227,6 +228,24 @@ On `deploy`, each flag replaces the whole list. `--clear-command` and
 `--clear-args` remove the override, so the image default applies. A `deploy`
 without these flags keeps the current values. `deployment get` shows them in
 the `COMMAND` and `ARGS` rows.
+
+`--mount-file /abs/path=./local-file` on `create` and `deploy` mounts the
+content of a local file at an absolute path in the container (repeatable).
+On `deploy`, `--remove-mount /abs/path` removes a mounted file (repeatable).
+Other mounted files are kept. Each file must be less than 10 KiB, and the
+files you pass must be less than 500 KiB in total.
+
+```sh
+ntzh deployment deploy api --project=acme --image=img:v2 \
+  --mount-file /etc/app/config.yaml=./config.yaml --remove-mount /etc/app/old.yaml
+```
+
+Every `deploy` reads the deployment first and sends back its secret mount
+paths, so secret files set in the web console are kept. The CLI cannot set
+secret mount files. `deployment get` shows one `MOUNT:/path` row per file
+(`mount./path` in TOON) with its size and first line, for example
+`312 bytes: server: …`. A secret file shows `(secret)`. Use `--output=json`
+to see the full content.
 
 `--cpu-request`, `--cpu-limit`, `--memory-request` and `--memory-limit` set
 CPU and memory on `create` and `deploy`. Values are Kubernetes quantities

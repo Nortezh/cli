@@ -41,6 +41,8 @@ func newFakeBackend(t *testing.T, routes map[string]func(body []byte) string) *h
 	return srv
 }
 
+func getWebDeployment([]byte) string { return `{"ok":true,"result":{"name":"web"}}` }
+
 func TestProjectList_Table(t *testing.T) {
 	_ = setupAuthed(t)
 	srv := newFakeBackend(t, map[string]func([]byte) string{
@@ -146,6 +148,7 @@ func TestDeploymentDeploy(t *testing.T) {
 		"project.list": func([]byte) string {
 			return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
 		},
+		"deployment.get": getWebDeployment,
 		"deployment.deploy": func(body []byte) string {
 			var p struct {
 				Project, Location, Name, Image string
@@ -190,6 +193,7 @@ func TestDeploymentDeploy_EnvGroups(t *testing.T) {
 				"project.list": func([]byte) string {
 					return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
 				},
+				"deployment.get": getWebDeployment,
 				"deployment.deploy": func(body []byte) string {
 					_ = json.Unmarshal(body, &seen)
 					return `{"ok":true,"result":null}`
@@ -272,7 +276,8 @@ func TestDeploymentDeploy_SecretEnvs(t *testing.T) {
 				"project.list": func([]byte) string {
 					return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
 				},
-				"secret.list": func([]byte) string { return secrets },
+				"secret.list":    func([]byte) string { return secrets },
+				"deployment.get": getWebDeployment,
 				"deployment.deploy": func(body []byte) string {
 					_ = json.Unmarshal(body, &seen)
 					return `{"ok":true,"result":null}`
@@ -317,6 +322,7 @@ func TestDeploymentDeploy_SecretEnvErrors(t *testing.T) {
 				"secret.list": func([]byte) string {
 					return `{"ok":true,"result":{"items":[{"id":"99","name":"db-password"}],"paginate":{"next":false}}}`
 				},
+				"deployment.get": getWebDeployment,
 				"deployment.deploy": func([]byte) string {
 					deployed = true
 					return `{"ok":true,"result":null}`
@@ -613,6 +619,7 @@ func TestDeploymentDeploy_Logs(t *testing.T) {
 				"project.list": func([]byte) string {
 					return `{"ok":true,"result":{"items":[{"id":"p","no":"p-slug","name":"alpha"}]}}`
 				},
+				"deployment.get": getWebDeployment,
 				"deployment.deploy": func(body []byte) string {
 					_ = json.Unmarshal(body, &seen)
 					return `{"ok":true,"result":null}`

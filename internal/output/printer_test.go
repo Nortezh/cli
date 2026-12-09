@@ -258,3 +258,53 @@ func TestPrinter_TOON_DeploymentDetail_SharedMemory(t *testing.T) {
 		t.Fatalf("missing dash CPU fields, got: %s", out)
 	}
 }
+
+func TestPrinter_TOON_DeploymentDetail_Mounts(t *testing.T) {
+	var buf bytes.Buffer
+	p, _ := NewPrinter("toon", &buf)
+	d := api.DeploymentDetail{
+		Name: "web",
+		MountData: map[string]string{
+			"/etc/secret.env":   "***",
+			"/etc/motd":         "hello world",
+			"/etc/app.yaml":     "server:\n  port: 8080\n",
+			"/Etc/App/Conf.yml": "a: 1",
+		},
+		MountDataSecretPaths: map[string]struct{}{"/etc/secret.env": {}},
+	}
+	if err := p.Print(d); err != nil {
+		t.Fatalf("Print: %v", err)
+	}
+	out := buf.String()
+	want := "  mount./Etc/App/Conf.yml: 4 bytes: a: 1\n" +
+		"  mount./etc/app.yaml: 21 bytes: server: …\n" +
+		"  mount./etc/motd: 11 bytes: hello world\n" +
+		"  mount./etc/secret.env: (secret)\n"
+	if !strings.Contains(out, want) {
+		t.Fatalf("missing mount rows %q in: %s", want, out)
+	}
+	if strings.Contains(out, "***") {
+		t.Fatalf("secret placeholder printed: %s", out)
+	}
+}
+
+func TestMountSummary(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{"single line", "hello world", "11 bytes: hello world"},
+		{"multi line", "server:\n  port: 8080\n", "21 bytes: server: …"},
+		{"trailing blank lines", "one line\n\n", "10 bytes: one line"},
+		{"long first line", strings.Repeat("é", 41), "82 bytes: " + strings.Repeat("é", 40) + " …"},
+		{"empty", "", "0 bytes: "},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := mountSummary(tc.content); got != tc.want {
+				t.Fatalf("mountSummary(%q) = %q, want %q", tc.content, got, tc.want)
+			}
+		})
+	}
+}

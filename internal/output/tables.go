@@ -94,7 +94,34 @@ func deploymentDetailRows(d api.DeploymentDetail) [][]string {
 			rows = append(rows, []string{"SECRET_ENV:" + b.EnvName, name + " (" + b.State + ")"})
 		}
 	}
+	if len(d.MountData) > 0 {
+		paths := make([]string, 0, len(d.MountData))
+		for p := range d.MountData {
+			paths = append(paths, p)
+		}
+		sort.Strings(paths)
+		for _, p := range paths {
+			if _, secret := d.MountDataSecretPaths[p]; secret {
+				rows = append(rows, []string{mountKeyPrefix + p, "(secret)"})
+				continue
+			}
+			rows = append(rows, []string{mountKeyPrefix + p, mountSummary(d.MountData[p])})
+		}
+	}
 	return rows
+}
+
+func mountSummary(content string) string {
+	first, rest, _ := strings.Cut(content, "\n")
+	first = strings.TrimSpace(first)
+	more := strings.TrimSpace(rest) != ""
+	if r := []rune(first); len(r) > 40 {
+		first, more = string(r[:40]), true
+	}
+	if more {
+		first += " …"
+	}
+	return fmt.Sprintf("%d bytes: %s", len(content), first)
 }
 
 func revisionHeaders() []string {

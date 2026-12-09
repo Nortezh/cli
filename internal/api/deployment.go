@@ -42,6 +42,9 @@ type CreateDeploymentOptions struct {
 	Logs       *DeploymentLogs
 	Command    []string
 	Args       []string
+
+	MountDataChanges []MountDataChange
+
 	// Resources is omitted when nil so the backend applies its defaults
 	// (memory request "0" / Shared). A non-nil value is stored as given.
 	Resources *Resource
@@ -70,6 +73,8 @@ func (c *Client) CreateDeployment(ctx context.Context, project, location, name, 
 		Command    []string          `json:"command"`
 		Args       []string          `json:"args"`
 		Resources  *Resource         `json:"resource"`
+
+		MountDataChanges []MountDataChange `json:"mountDataChanges"`
 	}{
 		Project:    project,
 		Location:   location,
@@ -90,6 +95,8 @@ func (c *Client) CreateDeployment(ctx context.Context, project, location, name, 
 		Command:    opts.Command,
 		Args:       opts.Args,
 		Resources:  opts.Resources,
+
+		MountDataChanges: opts.MountDataChanges,
 	}
 	var out struct {
 		ID string `json:"id"`
@@ -128,6 +135,10 @@ func (c *Client) GetDeployment(ctx context.Context, project, location, name stri
 //
 // Resources is nil when omitted (keep the current object). A non-nil value
 // replaces the whole resource object; the backend does not merge fields.
+//
+// MountDataSecretPaths must
+// hold the current secret paths: the backend deletes the stored content of
+// every secret path that is not in it.
 type DeployOptions struct {
 	MinReplica *int
 	MaxReplica *int
@@ -143,6 +154,9 @@ type DeployOptions struct {
 	Command    []string
 	Args       []string
 	Resources  *Resource
+
+	MountDataChanges     []MountDataChange
+	MountDataSecretPaths map[string]struct{}
 }
 
 // Deploy creates a new revision of an existing deployment with the given image.
@@ -168,6 +182,9 @@ func (c *Client) Deploy(ctx context.Context, project, location, name, image stri
 		Command    []string          `json:"command"`
 		Args       []string          `json:"args"`
 		Resources  *Resource         `json:"resource"`
+
+		MountDataChanges     []MountDataChange   `json:"mountDataChanges"`
+		MountDataSecretPaths map[string]struct{} `json:"mountDataSecretPaths"`
 	}{
 		Project:    project,
 		Location:   location,
@@ -187,6 +204,9 @@ func (c *Client) Deploy(ctx context.Context, project, location, name, image stri
 		Command:    opts.Command,
 		Args:       opts.Args,
 		Resources:  opts.Resources,
+
+		MountDataChanges:     opts.MountDataChanges,
+		MountDataSecretPaths: opts.MountDataSecretPaths,
 	}
 	return c.Invoke(ctx, "deployment.deploy", body, nil)
 }

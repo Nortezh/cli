@@ -132,9 +132,15 @@ func zipKV(headers, row []string) [][]string {
 	return out
 }
 
+// mountKeyPrefix rows carry a case-sensitive container path after the prefix.
+const mountKeyPrefix = "MOUNT:"
+
 // toonKey normalizes a column/field header to a TOON key: lowercased, with the
 // ENV:KEY style colon flattened to a dot so it can't be mistaken for a value.
 func toonKey(k string) string {
+	if path, ok := strings.CutPrefix(k, mountKeyPrefix); ok {
+		return "mount." + path
+	}
 	return strings.ToLower(strings.ReplaceAll(k, ":", "."))
 }
 

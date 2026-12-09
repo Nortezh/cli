@@ -35,6 +35,7 @@ func TestDeploymentCommandArgsFlags(t *testing.T) {
 			t.Setenv("NTZH_LOCATION", "bkk-1")
 			var seen map[string]any
 			_, err := runPullSecret(t, map[string]func([]byte) string{
+				"deployment.get": getWebDeployment,
 				tc.method: func(body []byte) string {
 					_ = json.Unmarshal(body, &seen)
 					return `{"ok":true,"result":{"id":"1"}}`
