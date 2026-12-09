@@ -814,6 +814,17 @@ func waitSecretTarget(ctx context.Context, c *api.Client, project, secretID, nam
 	return fmt.Errorf("%s); run the command again later", msg)
 }
 
+// redeploy creates a new revision of d with its current image and no other
+// change, so the backend reads the current env group and secret values again.
+func redeploy(ctx context.Context, c *api.Client, w io.Writer, project, location string, d *api.DeploymentDetail) error {
+	opts := api.DeployOptions{MountDataSecretPaths: d.MountDataSecretPaths}
+	if err := c.Deploy(ctx, project, location, d.Name, d.Image, opts); err != nil {
+		return fmt.Errorf("redeploy %s: %w", d.Name, err)
+	}
+	fmt.Fprintf(w, "%s: redeploying %s\n", d.Name, d.Image)
+	return nil
+}
+
 func newDeploymentRollbackCmd(g *Globals) *cobra.Command {
 	var (
 		to       int

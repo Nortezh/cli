@@ -174,8 +174,9 @@ type DomainDNSConfig struct {
 
 // Secret is one row in secret.list. The value is never returned.
 type Secret struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	ValueRevision int    `json:"valueRevision"`
 }
 
 type SecretTarget struct {

@@ -42,6 +42,22 @@ func (c *Client) CreateSecret(ctx context.Context, project, name, value string) 
 	return &out, nil
 }
 
+// UpdateSecret replaces a secret value. expectedRevision must be the current
+// valueRevision, or the backend returns SECRET_REVISION_CONFLICT.
+func (c *Client) UpdateSecret(ctx context.Context, project, id, value string, expectedRevision int) (*Secret, error) {
+	body := struct {
+		Project          string `json:"project"`
+		ID               string `json:"id"`
+		Value            string `json:"value"`
+		ExpectedRevision int    `json:"expectedRevision"`
+	}{project, id, value, expectedRevision}
+	var out Secret
+	if err := c.Invoke(ctx, "secret.update", body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) AddSecretTarget(ctx context.Context, project, secretID, location string) (*SecretTarget, error) {
 	body := struct {
 		Project  string `json:"project"`

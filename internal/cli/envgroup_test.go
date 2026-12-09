@@ -151,3 +151,103 @@ func TestEnvGroupDelete(t *testing.T) {
 		t.Fatalf("got %q", out)
 	}
 }
+
+const linkedEnvGroup = `{"ok":true,"result":{"id":"9","name":"shared","data":{"A":"1"},"linkedDeployments":[{"id":"1","name":"web","location":"bkk-1"},{"id":"2","name":"api","location":"sgp-1"}]}}`
+
+// fakeDeployments serves deployment.get from details keyed by name and
+// records every deployment.deploy body in *deploys.
+func fakeDeployments(routes map[string]func([]byte) string, details map[string]string, deploys *[]map[string]any) map[string]func([]byte) string {
+	routes["deployment.get"] = func(body []byte) string {
+		var p struct{ Name string }
+		_ = json.Unmarshal(body, &p)
+		d, ok := details[p.Name]
+		if !ok {
+			return `{"ok":false,"error":{"code":"NOT_FOUND","message":"deployment not found"}}`
+		}
+		return `{"ok":true,"result":` + d + `}`
+	}
+	routes["deployment.deploy"] = func(body []byte) string {
+		var seen map[string]any
+		_ = json.Unmarshal(body, &seen)
+		*deploys = append(*deploys, seen)
+		return `{"ok":true,"result":null}`
+	}
+	return routes
+}
+
+// checkRedeploy fails unless body redeploys the current image with only the
+// mount secret paths copied, and every other deploy field null.
+func checkRedeploy(t *testing.T, body map[string]any, location, name, image string, secretPaths any) {
+	t.Helper()
+	want := map[string]any{"project": "p-slug", "location": location, "name": name, "image": image, "mountDataSecretPaths": secretPaths}
+	for k, v := range body {
+		w, ok := want[k]
+		if !ok && v != nil {
+			t.Fatalf("deploy %s: field %q = %#v, want null", name, k, v)
+		}
+		if ok && !reflect.DeepEqual(v, w) {
+			t.Fatalf("deploy %s: field %q = %#v, want %#v", name, k, v, w)
+		}
+	}
+}
+
+func TestEnvGroupUpdateRedeploysLinked(t *testing.T) {
+	var deploys []map[string]any
+	out, err := runPullSecret(t, fakeDeployments(map[string]func([]byte) string{
+		"envgroup.get":    func([]byte) string { return linkedEnvGroup },
+		"envgroup.update": func([]byte) string { return `{"ok":true,"result":null}` },
+	}, map[string]string{
+		"web": `{"name":"web","image":"web:1","env":{"X":"1"},"envGroups":["shared"],"secretEnvs":[{"envName":"P","secretId":"99"}],"mountDataSecretPaths":{"/etc/key":{}}}`,
+		"api": `{"name":"api","image":"api:7"}`,
+	}, &deploys), "", "envgroup", "update", "shared", "--set-env", "A=2")
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if len(deploys) != 2 {
+		t.Fatalf("deploys = %d, want 2", len(deploys))
+	}
+	checkRedeploy(t, deploys[0], "bkk-1", "web", "web:1", map[string]any{"/etc/key": map[string]any{}})
+	checkRedeploy(t, deploys[1], "sgp-1", "api", "api:7", nil)
+	for _, s := range []string{"web: redeploying web:1", "api: redeploying api:7"} {
+		if !strings.Contains(out, s) {
+			t.Fatalf("missing %q in %q", s, out)
+		}
+	}
+}
+
+func TestEnvGroupUpdateNoRedeploy(t *testing.T) {
+	var deploys []map[string]any
+	out, err := runPullSecret(t, fakeDeployments(map[string]func([]byte) string{
+		"envgroup.get":    func([]byte) string { return linkedEnvGroup },
+		"envgroup.update": func([]byte) string { return `{"ok":true,"result":null}` },
+	}, map[string]string{"web": `{"name":"web","image":"web:1"}`, "api": `{"name":"api","image":"api:7"}`}, &deploys),
+		"", "envgroup", "update", "shared", "--set-env", "A=2", "--no-redeploy")
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if len(deploys) != 0 {
+		t.Fatalf("deploys = %d, want 0", len(deploys))
+	}
+	if !strings.Contains(out, "Redeploy the linked deployments") || strings.Contains(out, "redeploying") {
+		t.Fatalf("got %q", out)
+	}
+}
+
+func TestEnvGroupUpdateRedeployErrorContinues(t *testing.T) {
+	var deploys []map[string]any
+	out, err := runPullSecret(t, fakeDeployments(map[string]func([]byte) string{
+		"envgroup.get":    func([]byte) string { return linkedEnvGroup },
+		"envgroup.update": func([]byte) string { return `{"ok":true,"result":null}` },
+	}, map[string]string{"api": `{"name":"api","image":"api:7"}`}, &deploys),
+		"", "envgroup", "update", "shared", "--set-env", "A=2")
+	if err == nil || !strings.Contains(err.Error(), "deployment not found") {
+		t.Fatalf("error = %v", err)
+	}
+	if len(deploys) != 1 {
+		t.Fatalf("deploys = %d, want 1", len(deploys))
+	}
+	checkRedeploy(t, deploys[0], "sgp-1", "api", "api:7", nil)
+	if !strings.Contains(out, "api: redeploying api:7") {
+		t.Fatalf("got %q", out)
+	}
+}

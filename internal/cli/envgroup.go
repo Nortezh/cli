@@ -18,8 +18,8 @@ func newEnvGroupCmd(g *Globals) *cobra.Command {
 		Short:   "Manage project env groups shared by deployments",
 		Long: `An env group is a named set of environment variables in a project.
 Link it to a deployment with '--env-group <name>' on 'deployment create' or
-'deployment deploy'. A change to a group takes effect on a linked deployment
-only at its next deploy.
+'deployment deploy'. 'update' redeploys the linked deployments, unless you
+pass --no-redeploy.
 
 The backend stores the values as plain text, and 'get' prints them. Put
 secrets in 'ntzh secret'.`,
@@ -133,17 +133,22 @@ The name is lowercase, 3-27 characters, and cannot change later.`,
 
 func newEnvGroupUpdateCmd(g *Globals) *cobra.Command {
 	var (
-		setEnv    []string
-		removeEnv []string
+		setEnv     []string
+		removeEnv  []string
+		noRedeploy bool
 	)
 	cmd := &cobra.Command{
 		Use:   "update <name>",
 		Short: "Set or remove variables in an env group",
 		Long: `Read the env group <name>, apply --set-env and --remove-env, and save
-the result. Other variables do not change. Linked deployments get the new
-values at their next deploy.`,
-		Example: `  ntzh envgroup update shared --project=acme --set-env LOG_LEVEL=debug --remove-env REGION`,
-		Args:    cobra.ExactArgs(1),
+the result. Other variables do not change.
+
+Then each linked deployment is redeployed with its current image, so it gets
+the new values. With --no-redeploy, linked deployments get the new values at
+their next deploy.`,
+		Example: `  ntzh envgroup update shared --project=acme --set-env LOG_LEVEL=debug --remove-env REGION
+  ntzh envgroup update shared --project=acme --set-env LOG_LEVEL=debug --no-redeploy`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			set, err := parseSetEnv(setEnv)
 			if err != nil {
@@ -173,14 +178,29 @@ values at their next deploy.`,
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "env group updated: %s (variables=%d)\n", args[0], len(data))
-			if len(cur.LinkedDeployments) > 0 {
-				output.Hints(cmd.OutOrStdout(), g.Output, "Redeploy the linked deployments to apply the change.", "ntzh envgroup get "+args[0]+" lists them.")
+			if len(cur.LinkedDeployments) == 0 {
+				return nil
 			}
-			return nil
+			if noRedeploy {
+				output.Hints(cmd.OutOrStdout(), g.Output, "Redeploy the linked deployments to apply the change.", "ntzh envgroup get "+args[0]+" lists them.")
+				return nil
+			}
+			var errs []error
+			for _, l := range cur.LinkedDeployments {
+				d, err := c.GetDeployment(cmd.Context(), pslug, l.Location, l.Name)
+				if err == nil {
+					err = redeploy(cmd.Context(), c, cmd.OutOrStdout(), pslug, l.Location, d)
+				}
+				if err != nil {
+					errs = append(errs, err)
+				}
+			}
+			return errors.Join(errs...)
 		},
 	}
 	cmd.Flags().StringArrayVar(&setEnv, "set-env", nil, "set env var KEY=VALUE (repeatable)")
 	cmd.Flags().StringArrayVar(&removeEnv, "remove-env", nil, "remove env var KEY (repeatable)")
+	cmd.Flags().BoolVar(&noRedeploy, "no-redeploy", false, "do not redeploy the linked deployments")
 	return cmd
 }
 

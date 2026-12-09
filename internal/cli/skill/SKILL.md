@@ -90,7 +90,7 @@ ntzh deployment deploy api --project=<p> --image=img:v2 \
 
 `deployment get <name>` shows current env (TOON keys prefixed `env.`, table rows prefixed `ENV:`, or the `env` object under `--output json`). Secret bindings show as `secret_env.KEY: name (state)`. The output does not include the secret value.
 
-`--secret-env KEY=SECRET` binds an env key to a project secret by name. Create the secret first (`ntzh secret create <name> --project=<p> --value=$VALUE`); the flag never creates one. The CLI syncs the secret to the deployment's location and waits until it is ready (up to 2 minutes) before it deploys. On `deploy` it replaces every secret binding; `--clear-secret-envs` removes them all. Omit both to keep the current bindings. The same key cannot also be a plain `--env` or `--set-env` value. `create` takes `--secret-env` too.
+`--secret-env KEY=SECRET` binds an env key to a project secret by name. Create the secret first (`ntzh secret create <name> --project=<p> --value=$VALUE`); the flag never creates one. The CLI syncs the secret to the deployment's location and waits until it is ready (up to 2 minutes) before it deploys. On `deploy` it replaces every secret binding; `--clear-secret-envs` removes them all. Omit both to keep the current bindings. The same key cannot also be a plain `--env` or `--set-env` value. `create` takes `--secret-env` too. `ntzh secret update <name> --project=<p> --value=$VALUE` replaces the value and redeploys every deployment that binds it, after the sync (`--no-redeploy` skips it).
 
 ### Private registry images — `--pull-secret`
 
@@ -157,11 +157,11 @@ An env group is a project-wide set of env vars. Link it with `--env-group <name>
 ntzh envgroup list   --project=<p>                        # name, variable count
 ntzh envgroup get    <name> --project=<p>                 # values (plain text) and linked deployments
 ntzh envgroup create <name> --project=<p> --set-env KEY=VALUE
-ntzh envgroup update <name> --project=<p> --set-env KEY=VALUE --remove-env KEY   # other keys stay
+ntzh envgroup update <name> --project=<p> --set-env KEY=VALUE --remove-env KEY   # other keys stay; redeploys linked deployments
 ntzh envgroup delete <name> --project=<p>                 # fails while a deployment links it
 ```
 
-A change reaches a linked deployment only at its next `deploy`. Do not put secrets in an env group; use `ntzh secret`.
+`update` redeploys each linked deployment with its current image (`--no-redeploy` skips it). Do not put secrets in an env group; use `ntzh secret`.
 
 ## Domains
 
